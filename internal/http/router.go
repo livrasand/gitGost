@@ -249,6 +249,8 @@ func anonymousAuthMiddleware() gin.HandlerFunc {
 
 func SetupRouter(cfg *config.Config) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
+	clientip.InitPrivacyKey(cfg.IPHMACCurrentKey, cfg.IPHMACPreviousKey, cfg.TrustedProxyCIDRs)
+	startBoundedMapJanitor()
 	if cfg.MaintenanceMode {
 		InitMaintenance(true, "MAINTENANCE_MODE env")
 	}

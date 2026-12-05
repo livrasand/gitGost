@@ -58,12 +58,15 @@ CREATE TABLE IF NOT EXISTS reports (
     id BIGSERIAL PRIMARY KEY,
     hash TEXT NOT NULL,
     reason TEXT NOT NULL,
-    ip TEXT,
+    ip_hash TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS ip_hash TEXT;
 CREATE INDEX IF NOT EXISTS idx_reports_hash ON reports(hash);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_hash_ip ON reports(hash, ip);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_hash_ip_hash ON reports(hash, ip_hash);
+ALTER TABLE reports DROP COLUMN IF EXISTS ip;
+DROP INDEX IF EXISTS idx_reports_hash_ip;
 ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow anonymous insert reports" ON reports
     FOR INSERT

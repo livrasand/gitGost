@@ -1,8 +1,12 @@
 package provider
 
 import (
+	"fmt"
 	"sort"
+	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 type Ref struct {
@@ -11,7 +15,137 @@ type Ref struct {
 }
 
 type RepoPolicy struct {
-	DenyAll bool
+	DenyAll          bool
+	Navigation       bool
+	Issues           bool
+	Comments         bool
+	PullRequests     bool
+	IssueLimit       int
+	CommentLimit     int
+	PullRequestLimit int
+}
+
+func (p *RepoPolicy) Allows(action string) bool {
+	if p == nil || p.DenyAll {
+		return false
+	}
+	switch action {
+	case "navigation":
+		return p.Navigation
+	case "issues":
+		return p.Issues
+	case "comments":
+		return p.Comments
+	case "pull_requests":
+		return p.PullRequests
+	default:
+		return true
+	}
+}
+
+func ParseRepoPolicy(raw []byte) *RepoPolicy {
+	p := &RepoPolicy{
+		Navigation:   true,
+		Issues:       true,
+		Comments:     true,
+		PullRequests: true,
+	}
+	var root map[string]any
+	if err := yaml.Unmarshal(raw, &root); err != nil {
+		return p
+	}
+
+	getBool := func(keys ...string) (bool, bool) {
+		for _, key := range keys {
+			if v, ok := root[key]; ok {
+				switch b := v.(type) {
+				case bool:
+					return b, true
+				case string:
+					s := strings.ToLower(strings.TrimSpace(b))
+					if s == "true" || s == "yes" || s == "allow" {
+						return true, true
+					}
+					if s == "false" || s == "no" || s == "deny" {
+						return false, true
+					}
+				}
+			}
+		}
+		return false, false
+	}
+	getInt := func(keys ...string) int {
+		for _, key := range keys {
+			if v, ok := root[key]; ok {
+				switch n := v.(type) {
+				case int:
+					return n
+				case string:
+					var parsed int
+					if _, err := fmt.Sscanf(n, "%d", &parsed); err == nil {
+						return parsed
+					}
+				}
+			}
+		}
+		return 0
+	}
+
+	if b, ok := getBool("DENY_ALL", "deny_all"); ok {
+		p.DenyAll = b
+	}
+	if p.DenyAll {
+		p.Navigation = false
+		p.Issues = false
+		p.Comments = false
+		p.PullRequests = false
+	}
+	if b, ok := getBool("navigation", "NAVIGATION", "browse", "BROWSE"); ok {
+		p.Navigation = b
+	}
+	if b, ok := getBool("issues", "ISSUES", "allow_issues"); ok {
+		p.Issues = b
+	}
+	if b, ok := getBool("comments", "COMMENTS", "allow_comments"); ok {
+		p.Comments = b
+	}
+	if b, ok := getBool("pull_requests", "PULL_REQUESTS", "pull-requests", "allow_pull_requests"); ok {
+		p.PullRequests = b
+	}
+
+	if limits, ok := root["limits"].(map[string]any); ok {
+		p.IssueLimit = limitValue(limits, "issues", "issues_per_hour", "ISSUES_PER_HOUR")
+		p.CommentLimit = limitValue(limits, "comments", "comments_per_hour", "COMMENTS_PER_HOUR")
+		p.PullRequestLimit = limitValue(limits, "pull_requests", "pull_requests_per_hour", "PULL_REQUESTS_PER_HOUR")
+	}
+	p.IssueLimit = firstPositive(p.IssueLimit, getInt("issue_limit", "ISSUE_LIMIT", "issues_per_hour", "ISSUES_PER_HOUR"))
+	p.CommentLimit = firstPositive(p.CommentLimit, getInt("comment_limit", "COMMENT_LIMIT", "comments_per_hour", "COMMENTS_PER_HOUR"))
+	p.PullRequestLimit = firstPositive(p.PullRequestLimit, getInt("pull_request_limit", "PULL_REQUEST_LIMIT", "pull_requests_per_hour", "PULL_REQUESTS_PER_HOUR"))
+	return p
+}
+
+func limitValue(limits map[string]any, keys ...string) int {
+	for _, key := range keys {
+		switch n := limits[key].(type) {
+		case int:
+			return n
+		case string:
+			var parsed int
+			if _, err := fmt.Sscanf(n, "%d", &parsed); err == nil {
+				return parsed
+			}
+		}
+	}
+	return 0
+}
+
+func firstPositive(values ...int) int {
+	for _, value := range values {
+		if value > 0 {
+			return value
+		}
+	}
+	return 0
 }
 
 type MRStatus struct {

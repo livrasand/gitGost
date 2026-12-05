@@ -2,13 +2,15 @@
 
 ## Introduction
 
-gitGost is a revolutionary tool designed to empower developers by enabling anonymous contributions to public repositories on GitHub, GitLab, Bitbucket, and others. Our vision is to create an ecosystem where privacy and anonymity are the norm, eliminating barriers that prevent potential contributors from participating freely without fear of personal, professional, or legal repercussions.
+gitGost is a tool designed to empower developers by protecting their personal identity when contributing to public repositories on GitHub, GitLab, Bitbucket, and others.
+
+Privacy should not be a barrier to open source contribution. gitGost does not exist to facilitate low-quality contributions or remove developer responsibility. It exists to allow participation in open source without surrendering personal identity as a requirement.
 
 ## Main Objectives
 
-### 1. Empower Anonymous Contribution
+### 1. Enable Privacy-Preserving Contribution
 
-- Facilitate high-quality contributions without leaving identifiable traces, protecting user privacy.
+- Facilitate high-quality contributions without making personal identity a prerequisite.
 - Foster an inclusive environment where anyone can contribute, regardless of their situation (employment, geographical location, etc.).
 
 ### 2. Advance Privacy in Software Development
@@ -23,7 +25,7 @@ gitGost is a revolutionary tool designed to empower developers by enabling anony
 
 ## Future Impact
 
-In the near future, we envision gitGost as the standard bridge for anonymous contributions across all major code forges (GitHub, GitLab, etc.). In the long term, we aspire to influence platform policies to integrate native anonymity features, ensuring privacy is a fundamental right in collaborative development.
+In the near future, we envision gitGost as the standard bridge for privacy-preserving contributions across all major code forges (GitHub, GitLab, etc.). In the long term, we aspire to influence platform policies so personal privacy is not a prerequisite for participation in collaborative development.
 
 Our goal is for gitGost to become a symbol of freedom in open source, where "being a ghost" is not a limitation, but a powerful choice.
 

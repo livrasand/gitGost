@@ -9,7 +9,7 @@
             type="image/svg+xml"
         />
         <link rel="icon" href="/assets/logos/gitgost-logo.svg" type="image/svg+xml" />
-        <title>gitGost — Anonymous Git Contributions</title>
+        <title>gitGost — Privacy in Open Source Contribution</title>
         <link rel="stylesheet" href="/assets/winui-scrollbar.css" />
         <link
             rel="apple-touch-icon"
@@ -96,21 +96,21 @@
         </script>
         <meta
             name="description"
-            content="Contribute to any GitHub, GitLab or Codeberg repository without leaving a trace. Anonymous Git contributions with gitGost — privacy first, no accounts, open source. Defend your identity in open source."
+            content="Privacy should not be a barrier to open source contribution. gitGost protects personal identity without facilitating low-quality contributions or removing developer responsibility."
         />
         <meta
             name="keywords"
-            content="anonymous git contributions, git privacy, anonymous pr github, git open source, gitgost, anonymous coding, git no trace, anonymous git contributions, gitgost app"
+            content="git privacy, open source contribution, privacy-preserving git, anonymous pr github, git open source, gitgost, gitgost app"
         />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://gitgost.livrasand.com" />
         <meta
             property="og:title"
-            content="gitGost — Anonymous Git Contributions"
+            content="gitGost — Privacy in Open Source Contribution"
         />
         <meta
             property="og:description"
-            content="Contribute to any GitHub, GitLab or Codeberg repository without leaving a trace. Privacy first, no accounts, open source."
+            content="Privacy should not be a barrier to open source contribution."
         />
         <meta
             property="og:image"
@@ -120,11 +120,11 @@
         <meta property="twitter:url" content="https://gitgost.livrasand.com" />
         <meta
             property="twitter:title"
-            content="gitGost — Anonymous Git Contributions"
+            content="gitGost — Privacy in Open Source Contribution"
         />
         <meta
             property="twitter:description"
-            content="Contribute to any GitHub, GitLab or Codeberg repository without leaving a trace. Privacy first, no accounts, open source."
+            content="Privacy should not be a barrier to open source contribution."
         />
         <meta
             property="twitter:image"
@@ -146,8 +146,8 @@
                 "@context": "https://schema.org",
                 "@type": "SoftwareApplication",
                 "name": "gitGost",
-                "alternateName": "Anonymous Git Contributions",
-                "description": "Contribute to any GitHub, GitLab or Codeberg repo without leaving a trace. Anonymous Git contributions with gitGost - privacy first, zero accounts, open source.",
+                "alternateName": "Privacy-Preserving Git Contributions",
+                "description": "Privacy should not be a barrier to open source contribution. gitGost protects personal identity without removing developer responsibility.",
                 "url": "https://gitgost.livrasand.com",
                 "applicationCategory": "DeveloperApplication",
                 "operatingSystem": "Web",
@@ -1812,8 +1812,8 @@
                 <nav class="nav-links hide-scrollbar" id="nav-links">
                 <a href="#" onclick="showPage('home'); return false;" class="nav-link active"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
 	<path d="M0 0h24v24H0z" fill="none" />
-	<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.25 4.75h.703a4 4 0 0 1 3.927 3.236l1.17 6.01M8.75 4.75h-.703A4 4 0 0 0 4.12 7.986l-1.17 6.01m7.674.256a4.002 4.002 0 0 0-7.673-.257m7.673.257q.124.48.126.998a4 4 0 1 1-7.8-1.255m7.674.257h2.752m0 0a4.002 4.002 0 0 1 7.673-.257m-7.673.257a4 4 0 1 0 7.674-.257" />
-</svg> explore</a>
+	<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 12l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0 0l2 2m-2-2l-2 2m2-2l2-2" />
+</svg> home</a>
                 <a href="#" onclick="showPage('cli'); return false;" class="nav-link"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
 	<path d="M0 0h24v24H0z" fill="none" />
 	<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
@@ -1910,19 +1910,22 @@
                     <span style="color:var(--accent);">_</span>
                 </button>
                 <div id="command-menu" class="statusbar-command-menu" hidden>
-                    <a href="#" data-cmd="home">home</a>
                     <a href="#" data-cmd="cli">cli</a>
                     <a href="#" data-cmd="git-extension">git extension</a>
                     <a href="#" data-cmd="settings">settings</a>
                     <div class="statusbar-command-menu-divider"></div>
-                    <a href="#" data-cmd="legal">legal</a>
-                    <a href="#" data-cmd="about">about</a>
+                    <a href="#" data-cmd="issue">issue</a>
+                    <a href="#" data-cmd="comment">comment</a>
+                    <a href="#" data-cmd="pr-comment">pr comment</a>
                     <div class="statusbar-command-menu-divider"></div>
-                    <button type="button" data-cmd="toggle-theme">toggle theme</button>
-                </div>
+                    <a href="#" data-cmd="legal">legal</a>
+                <a href="#" data-cmd="about">about</a>
+                <div class="statusbar-command-menu-divider"></div>
+                <button type="button" data-cmd="toggle-theme">toggle theme</button>
             </div>
-            <div class="statusbar-right"></div>
-        </footer>
+        </div>
+        <div class="statusbar-right"></div>
+    </footer>
 
         <div
             class="modal-overlay"
@@ -2128,8 +2131,8 @@
                         </div>
                         <div class="terminal-body hide-scrollbar" id="push-body-gh">
                             <span class="comment"
-                                ># Add as remote → push → done. Fully
-                                anonymous.</span
+                                ># Add as remote → push → done. Personal identity
+                                stays separate.</span
                             >
                             <span class="prompt">$</span> git remote add gost
                             https://gitgost.livrasand.com/v1/gh/torvalds/linux
@@ -2296,7 +2299,7 @@
                             <span class="prompt">$</span> git fetch gost
                             <span class="prompt">$</span> git pull gost main
                             <span class="success">→</span> Repository cloned
-                            with zero identity exposure
+                            with your forge identity protected
                         </div>
                         <div
                             class="terminal-body hide-scrollbar"
@@ -2318,7 +2321,7 @@
                             <span class="prompt">$</span> git fetch gost
                             <span class="prompt">$</span> git pull gost main
                             <span class="success">→</span> Repository cloned
-                            with zero identity exposure
+                            with your forge identity protected
                         </div>
                         <div
                             class="terminal-body hide-scrollbar"
@@ -2339,7 +2342,7 @@
                             <span class="prompt">$</span> git fetch gost
                             <span class="prompt">$</span> git pull gost main
                             <span class="success">→</span> Repository cloned
-                            with zero identity exposure
+                            with your forge identity protected
                         </div>
                     </div>
                 </div>
@@ -2481,10 +2484,9 @@
                         "
                     >
                         <p>
-                            gitGost allows anonymous contributions, but we
-                            work to keep conversations useful. This is a
-                            deliberate effort to prevent anonymity from
-                            degrading quality.
+                            Privacy protection does not lower our standards.
+                            gitGost participants remain responsible for useful,
+                            honest, and substantive contributions.
                         </p>
                         <p>
                             <strong>Prohibited content:</strong> no links,
@@ -4110,7 +4112,7 @@
             function updateStatusbar(section, value = "") {
                 const statusbarPath = document.getElementById("statusbar-path");
                 if (!statusbarPath) return;
-                const homePath = PAGE_TO_PATH['home'] || '/explore';
+                const homePath = PAGE_TO_PATH['home'] || '/';
                 statusbarPath.textContent = '';
 
                 const homeLink = document.createElement('a');
@@ -4213,7 +4215,7 @@
                                 <div style="display:flex;align-items:baseline;gap:0.75rem;margin-bottom:0.6rem;">
                                     <code style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.72rem;background:#22c55e;color:#fff;border-radius: 0;padding:0.15em 0.5em;">GET</code>
                                     <span style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.88rem;color:var(--fg);font-weight:600;">clone / fetch</span>
-                                    <span style="font-size:0.75rem;color:var(--fg-secondary);">— read repos with zero identity exposure</span>
+                                    <span style="font-size:0.75rem;color:var(--fg-secondary);">— read repos without exposing your forge account</span>
                                 </div>
                                 <div class="terminal hide-scrollbar">
                                     <div class="terminal-titlebar">
@@ -4232,21 +4234,21 @@
 <span class="prompt">$</span> git remote add gost https://anon:@gitgost.livrasand.com/v1/gh/torvalds/linux
 <span class="prompt">$</span> git fetch gost
 <span class="prompt">$</span> git pull gost main
-<span class="success">→</span> Repository cloned with zero identity exposure</div>
+<span class="success">→</span> Repository cloned without exposing your forge account</div>
                                     <div class="terminal-body hide-scrollbar" id="fetch-body-gl" style="display:none;"><span class="comment"># Clone or fetch from GitLab anonymously.</span>
 <span class="prompt">$</span> git clone https://anon:@gitgost.livrasand.com/v1/gl/gitlab-org/gitlab
 <span class="comment"># Or add as remote and fetch/pull later</span>
 <span class="prompt">$</span> git remote add gost https://anon:@gitgost.livrasand.com/v1/gl/gitlab-org/gitlab
 <span class="prompt">$</span> git fetch gost
 <span class="prompt">$</span> git pull gost main
-<span class="success">→</span> Repository cloned with zero identity exposure</div>
+<span class="success">→</span> Repository cloned without exposing your forge account</div>
                                     <div class="terminal-body hide-scrollbar" id="fetch-body-cb" style="display:none;"><span class="comment"># Clone or fetch from Codeberg anonymously — use /v1/cb/ prefix.</span>
 <span class="prompt">$</span> git clone https://anon:@gitgost.livrasand.com/v1/cb/codeberg/community
 <span class="comment"># Or add as remote and fetch/pull later</span>
 <span class="prompt">$</span> git remote add gost https://anon:@gitgost.livrasand.com/v1/cb/codeberg/community
 <span class="prompt">$</span> git fetch gost
 <span class="prompt">$</span> git pull gost main
-<span class="success">→</span> Repository cloned with zero identity exposure</div>
+<span class="success">→</span> Repository cloned without exposing your forge account</div>
                                 </div>
                             </div>
 
@@ -4463,9 +4465,9 @@
                 faq: {
                     title: 'Comment Approach',
                     html: () => `
-                        <p style="color:var(--fg-secondary);margin-bottom:1rem;">How we keep anonymous conversations useful.</p>
+                        <p style="color:var(--fg-secondary);margin-bottom:1rem;">How privacy-preserving participation stays useful.</p>
                         <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem 1.4rem;margin-bottom:1rem;">
-                            <p>gitGost allows anonymous contributions, but we work to keep conversations useful. This is a deliberate effort to prevent anonymity from degrading quality.</p>
+                            <p>gitGost protects personal identity, but that does not reduce developer responsibility or our quality standards.</p>
                             <p><strong>Prohibited content:</strong> no links, issues or comments involving religion, violence, occultism, sexual immorality, alcohol, drugs, weapons, pornography or profanity. Detected content will be removed.</p>
                             <ul style="margin:0.4rem 0 1rem 1.2rem;padding:0;">
                                 <li>Don't submit or upvote empty links. We want material that teaches something real, not shallow curiosity.</li>
@@ -4600,9 +4602,9 @@
                 faq: {
                     title: 'Comment Approach',
                     html: () => `
-                        <p style="color:var(--fg-secondary);margin-bottom:1rem;">How we keep anonymous conversations useful.</p>
+                        <p style="color:var(--fg-secondary);margin-bottom:1rem;">How privacy-preserving participation stays useful.</p>
                         <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem 1.4rem;margin-bottom:1rem;">
-                            <p>gitGost allows anonymous contributions, but we work to keep conversations useful. This is a deliberate effort to prevent anonymity from degrading quality.</p>
+                            <p>gitGost protects personal identity, but that does not reduce developer responsibility or our quality standards.</p>
                             <p><strong>Prohibited content:</strong> no links, issues or comments involving religion, violence, occultism, sexual immorality, alcohol, drugs, weapons, pornography or profanity. Detected content will be removed.</p>
                             <ul style="margin:0.4rem 0 1rem 1.2rem;padding:0;">
                                 <li>Don't submit or upvote empty links. We want material that teaches something real, not shallow curiosity.</li>
@@ -4696,8 +4698,8 @@
                             <div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:1.5rem 0 2rem;border-bottom:1px solid var(--border);">
                                 <img src="/assets/logos/gitgost-logo.svg" width="72" height="72" style="margin-bottom:1rem;" alt="gitGost logo" />
                                 <h2 style="font-size:1.75rem;font-weight:700;margin:0 0 0.5rem;color:var(--fg);font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">gitGost</h2>
-                                <p style="font-size:1rem;color:var(--fg-muted);margin:0 0 1.5rem;max-width:520px;">Contribute to any Git repository without exposing your identity.</p>
-                                <a href="#" onclick="showPage('cli'); return false;" class="btn primary" style="text-decoration:none;display:inline-block;">Start Contributing Anonymously</a>
+                                <p style="font-size:1rem;color:var(--fg-muted);margin:0 0 1.5rem;max-width:520px;">Privacy should not be a barrier to open source contribution.</p>
+                                <a href="#" onclick="showPage('cli'); return false;" class="btn primary" style="text-decoration:none;display:inline-block;">Start Contributing with Privacy</a>
                             </div>
 
                             <div>
@@ -4708,7 +4710,7 @@
 
                             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;">
                                 <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem;">
-                                    <div style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.68rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem;">Strip Metadata</div>
+                                    <div style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.68rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem;">Metadata Protection</div>
                                     <h3 style="margin:0 0 0.5rem;font-size:0.95rem;color:var(--fg);">No name, email, or timestamps</h3>
                                     <p style="margin:0;font-size:0.78rem;color:var(--fg-muted);">Author, committer, and timestamp fields are removed before anything reaches the target platform.</p>
                                 </div>
@@ -4753,6 +4755,20 @@
                             </div>
 
                             <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem 1.4rem;">
+                                <h3 style="margin-top:0;color:var(--accent);">Maintainers control participation</h3>
+                                <p style="font-size:0.82rem;color:var(--fg-muted);margin:0 0 0.75rem;">Each repository can independently allow or disable anonymous navigation, issues, comments, and pull requests. Repositories may also set hourly limits for each type.</p>
+                                <p style="font-size:0.82rem;color:var(--fg-muted);margin:0 0 0.75rem;">Add <code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.3em;">.gitgost.yml</code>, <code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.3em;">.gitgost</code>, or <code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.3em;">gitgost.yml</code> at the repository root.</p>
+                                <pre style="margin:0;overflow:auto;background:var(--code-bg);border:1px solid var(--border);padding:0.75rem;color:var(--fg);font-size:0.78rem;">navigation: true
+issues: true
+comments: true
+pull_requests: true
+limits:
+  issues_per_hour: 10
+  comments_per_hour: 20
+  pull_requests_per_hour: 5</pre>
+                            </div>
+
+                            <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem 1.4rem;">
                                 <h3 style="margin-top:0;color:var(--accent);">What we don't keep</h3>
                                 <ul style="margin:0.4rem 0 0 1.2rem;padding:0;font-size:0.82rem;color:var(--fg-muted);">
                                     <li>No commits, blobs, or refs after forwarding.</li>
@@ -4786,7 +4802,7 @@
                 },
             };
 
-            const PAGE_TO_PATH = { home: '/explore', cli: '/cli', 'git-extension': '/git-extension', settings: '/settings', issue: '/issue', comment: '/comment', 'pr-comment': '/pr-comment', legal: '/legal', about: '/about', };
+            const PAGE_TO_PATH = { home: '/', cli: '/cli', 'git-extension': '/git-extension', settings: '/settings', issue: '/issue', comment: '/comment', 'pr-comment': '/pr-comment', legal: '/legal', about: '/about', };
             const PATH_TO_PAGE = {};
             for (const [k, v] of Object.entries(PAGE_TO_PATH)) PATH_TO_PAGE[v] = k;
             function pageFromPath() {
@@ -4822,7 +4838,7 @@
                     pageContent.innerHTML = '';
                     updateStatusbar('home');
                     removeSentinel();
-                    document.title = 'gitGost — Anonymous Git Contributions';
+                    document.title = 'gitGost — Privacy in Open Source Contribution';
                     const urlTab = new URLSearchParams(window.location.search).get('tab');
                     const normalizedTab = (urlTab === "trending" || urlTab === "new" || urlTab === "popular" || urlTab === "updated") ? "repos" : urlTab;
                     const tab = ["repos","users","stars"].includes(normalizedTab) ? normalizedTab : "repos";
@@ -5277,7 +5293,7 @@
 
                 document.querySelectorAll('.nav-link[onclick]').forEach(a => {
                     const m = a.getAttribute('onclick').match(/showPage\('([^']+)'\)/);
-                    if (m) a.href = PAGE_TO_PATH[m[1]] || '/explore';
+                    if (m) a.href = PAGE_TO_PATH[m[1]] || '/';
                 });
             })();
 

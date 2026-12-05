@@ -267,6 +267,43 @@ func providerSlugFromPath(path string) string {
 	return ""
 }
 
+func repoActionAllowed(c *gin.Context, action string) (*provider.RepoPolicy, bool) {
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	prov := providerFromPath(c.Request.URL.Path)
+	policy, err := prov.GetRepoPolicy(owner, repo)
+	if err != nil || policy == nil {
+		return &provider.RepoPolicy{
+			Navigation:   true,
+			Issues:       true,
+			Comments:     true,
+			PullRequests: true,
+		}, true
+	}
+	if policy.DenyAll {
+		return policy, false
+	}
+	return policy, policy.Allows(action)
+}
+
+func policyRejected(c *gin.Context, action string) bool {
+	policy, allowed := repoActionAllowed(c, action)
+	if allowed {
+		return false
+	}
+	c.JSON(http.StatusForbidden, gin.H{
+		"error":  "repository maintainer has disabled this anonymous contribution type",
+		"action": action,
+		"policy": gin.H{
+			"navigation":    policy.Navigation,
+			"issues":        policy.Issues,
+			"comments":      policy.Comments,
+			"pull_requests": policy.PullRequests,
+		},
+	})
+	return true
+}
+
 const anonymousFriendlyBadgeSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="20" viewBox="0 0 180 20">
   <rect width="180" height="20" fill="#4CAF50" rx="3"/>
   <text x="90" y="14" fill="#ffffff" font-family="Arial, sans-serif" font-size="12" text-anchor="middle">Anonymous Contributor Friendly</text>
@@ -401,7 +438,7 @@ func ReceivePackHandler(c *gin.Context) {
 	prov := providerFromPath(c.Request.URL.Path)
 
 	policy, err := prov.GetRepoPolicy(owner, repo)
-	if err == nil && policy != nil && policy.DenyAll {
+	if err == nil && policy != nil && !policy.Allows("pull_requests") {
 		c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
 		c.Writer.WriteHeader(http.StatusOK)
 		var errResp bytes.Buffer
@@ -415,6 +452,20 @@ func ReceivePackHandler(c *gin.Context) {
 		WritePktLine(&errResp, "")
 		c.Writer.Write(errResp.Bytes())
 		return
+	}
+	if err == nil && policy != nil && policy.PullRequestLimit > 0 {
+		key := fmt.Sprintf("pull_requests:%s/%s", owner, repo)
+		count := windowAdd(policyLimitStore, key, time.Now(), time.Hour, policy.PullRequestLimit)
+		if count > policy.PullRequestLimit {
+			c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
+			c.Writer.WriteHeader(http.StatusOK)
+			var errResp bytes.Buffer
+			WriteSidebandLine(&errResp, 2, "remote: CONTRIBUTION BLOCKED")
+			WriteSidebandLine(&errResp, 2, "remote: This repository has reached its anonymous pull request limit.")
+			WritePktLine(&errResp, "")
+			c.Writer.Write(errResp.Bytes())
+			return
+		}
 	}
 
 	utils.Log("Content-Type: %s", c.GetHeader("Content-Type"))
@@ -657,8 +708,8 @@ func ReceivePackHandler(c *gin.Context) {
 	WriteSidebandLine(&response, 2, "remote: To update this PR on future pushes, use:")
 	WriteSidebandLine(&response, 2, fmt.Sprintf("remote:   git push gost <branch>:main -o pr-hash=%s", outPRHash))
 	WriteSidebandLine(&response, 2, "remote: ")
-	WriteSidebandLine(&response, 2, "remote: Your identity has been anonymized.")
-	WriteSidebandLine(&response, 2, "remote: No trace to you remains in the commit history.")
+	WriteSidebandLine(&response, 2, "remote: Personal name and email metadata have been removed.")
+	WriteSidebandLine(&response, 2, "remote: Other residual identifying data may still require review.")
 	WriteSidebandLine(&response, 2, "remote: ")
 	WriteSidebandLine(&response, 2, "remote: ========================================")
 	WriteSidebandLine(&response, 2, "remote: ")
@@ -720,6 +771,10 @@ func UploadPackDiscoveryHandler(c *gin.Context) {
 func UploadPackHandler(c *gin.Context) {
 	owner := c.Param("owner")
 	repo := c.Param("repo")
+
+	if policyRejected(c, "navigation") {
+		return
+	}
 
 	const maxUploadBytes = 50 * 1024 * 1024
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes)
@@ -850,6 +905,7 @@ var (
 	rateLimitStore      = newBoundedMap[[]time.Time](rateLimitStoreMax, rateLimitWindow)
 	rateLimitWindow     = time.Hour
 	rateLimitMaxPRs     = 5
+	policyLimitStore    = newBoundedMap[[]time.Time](10000, time.Hour)
 	globalBurstMu       sync.Mutex
 	globalBurstTimes    []time.Time
 	globalBurstIPs      []string
@@ -1170,6 +1226,26 @@ func notifyAdminGlobalBurst(total, distinctIPs int) {
 	}
 }
 
+func policyLimitReached(c *gin.Context, action string, policy *provider.RepoPolicy) bool {
+	var limit int
+	switch action {
+	case "issues":
+		limit = policy.IssueLimit
+	case "comments":
+		limit = policy.CommentLimit
+	case "pull_requests":
+		limit = policy.PullRequestLimit
+	default:
+		return false
+	}
+	if limit <= 0 {
+		return false
+	}
+	key := fmt.Sprintf("%s:%s/%s", action, c.Param("owner"), c.Param("repo"))
+	count := windowAdd(policyLimitStore, key, time.Now(), time.Hour, limit)
+	return count > limit
+}
+
 func checkRateLimit(ip string) bool {
 	count := windowAdd(rateLimitStore, ip, time.Now(), rateLimitWindow, rateLimitMaxPRs)
 	if count > rateLimitMaxPRs {
@@ -1394,44 +1470,6 @@ func RecordPR(ctx context.Context, owner, repo, prURL string) error {
 	return dbClient.InsertPR(ctx, owner, repo, prURL)
 }
 
-func StatsHandler(c *gin.Context) {
-	if dbClient == nil {
-		c.JSON(http.StatusOK, gin.H{"total_prs": 0})
-		return
-	}
-
-	totalPRs, err := dbClient.GetTotalPRs(c.Request.Context())
-	if err != nil {
-		utils.Log("Error getting total PRs: %v", err)
-		c.JSON(http.StatusOK, gin.H{"total_prs": 0})
-		return
-	}
-
-	lastUpdated, err := dbClient.GetLatestPRCreatedAt(c.Request.Context())
-	if err != nil {
-		utils.Log("Error getting latest PR timestamp: %v", err)
-		c.JSON(http.StatusOK, gin.H{"total_prs": totalPRs})
-		return
-	}
-
-	totalComments, err := dbClient.GetTotalComments(c.Request.Context())
-	if err != nil {
-		utils.Log("Error getting total comments: %v", err)
-		totalComments = 0
-	}
-
-	response := gin.H{
-		"total_prs":      totalPRs,
-		"total_comments": totalComments,
-	}
-
-	if lastUpdated != nil {
-		response["last_updated"] = lastUpdated
-	}
-
-	c.JSON(http.StatusOK, response)
-}
-
 func RecentPRsHandler(c *gin.Context) {
 	if dbClient == nil {
 		c.JSON(http.StatusOK, gin.H{"prs": []database.PRRecord{}, "total": 0})
@@ -1461,6 +1499,13 @@ func RecentPRsHandler(c *gin.Context) {
 func CreateAnonymousIssueHandler(c *gin.Context) {
 	if isPanicMode() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	if policyRejected(c, "issues") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "issues"); policyLimitReached(c, "issues", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous issue limit"})
 		return
 	}
 	var req anonymousIssueRequest
@@ -1576,6 +1621,9 @@ func gitLabEmoji(content string) string {
 }
 
 func CreateReactionHandler(c *gin.Context) {
+	if policyRejected(c, "comments") {
+		return
+	}
 	provider := providerSlugFromPath(c.Request.URL.Path)
 	owner := c.Param("owner")
 	repo := c.Param("repo")
@@ -2443,6 +2491,13 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
+		return
+	}
 	var req anonymousCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
@@ -2579,6 +2634,13 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
+		return
+	}
 	var req anonymousCommentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
@@ -2695,6 +2757,13 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	if isPanicMode() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
 		return
 	}
 	var req anonymousCommentRequest

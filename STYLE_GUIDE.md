@@ -451,7 +451,7 @@ Good:
 
 Avoid unnecessary marketing language in technical documentation:
 
-> gitGost uses an incredibly revolutionary and groundbreaking privacy architecture to completely transform anonymous Git collaboration.
+> gitGost removes identifying metadata before forwarding commits to the target platform.
 
 Technical documentation should describe what the software actually does.
 
@@ -463,7 +463,7 @@ For example, prefer:
 
 over:
 
-> gitGost makes you completely anonymous.
+> gitGost provides anonymity against the threats described in the threat model.
 
 ---
 

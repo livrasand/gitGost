@@ -52,6 +52,7 @@ That’s it. No login, token, name, or email required — gitGost provides stron
 [![Legal Notice](https://img.shields.io/badge/Legal-Notice%20%26%20CLA-red)](LEGAL.md)
 [![GitHub repo size](https://img.shields.io/github/repo-size/livrasand/gitGost)](https://github.com/livrasand/gitGost)
 [![gitGost privacy rating: B (80/100)](https://privacyratings.com/badge/developer-tools/gitgost.svg)](https://privacyratings.com/developer-tools/gitgost/)
+![Anonymous Contributor Friendly](https://gitgost.livrasand.com/badges/anonymous-friendly.svg?repo=livrasand/gitGost)
 <a href="https://github.com/badges/shields/pulse" alt="Activity">
         <img src="https://img.shields.io/github/commit-activity/m/livrasand/gitGost" /></a>
   <img

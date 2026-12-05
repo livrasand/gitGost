@@ -288,6 +288,9 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 	{
 		refsHandler := func(c *gin.Context) {
 			service := c.Query("service")
+			if service == "git-upload-pack" && policyRejected(c, "navigation") {
+				return
+			}
 			if service == "git-receive-pack" {
 				ReceivePackDiscoveryHandler(c)
 			} else if service == "git-upload-pack" {
@@ -349,7 +352,6 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 
 	api := r.Group("/api")
 	{
-		api.GET("/stats", StatsHandler)
 		api.GET("/recent-prs", RecentPRsHandler)
 		api.GET("/pr-status/:hash", PRStatusHandler)
 		api.GET("/issue-status/:owner/:repo/:number", IssueStatusHandler)
@@ -437,10 +439,9 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 				return
 			}
 			knownPages := map[string]bool{
-				"explore": true, "cli": true, "git-extension": true,
+				"cli": true, "git-extension": true,
 				"settings": true, "issue": true, "comment": true,
 				"pr-comment": true, "legal": true, "about": true,
-				"stats": true,
 			}
 			if len(parts) == 1 && knownPages[parts[0]] {
 				c.File("./web/index.html")

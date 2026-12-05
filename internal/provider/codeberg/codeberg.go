@@ -426,30 +426,28 @@ func parsePullURL(mrURL string) (owner, repo string, number int, err error) {
 }
 
 func (p *CodebergProvider) GetRepoPolicy(owner, repo string) (*provider.RepoPolicy, error) {
-	req, err := http.NewRequest("GET", repoPath(owner, repo)+"/raw/.gitgost.yml", nil)
-	if err != nil {
-		return &provider.RepoPolicy{}, nil
+	for _, filename := range []string{".gitgost.yml", ".gitgost", "gitgost.yml"} {
+		req, err := http.NewRequest("GET", repoPath(owner, repo)+"/raw/"+filename, nil)
+		if err != nil {
+			continue
+		}
+		authHeader(req)
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			continue
+		}
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(resp.Body)
+		resp.Body.Close()
+		if policy := provider.ParseRepoPolicy(buf.Bytes()); policy != nil {
+			return policy, nil
+		}
 	}
-	authHeader(req)
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return &provider.RepoPolicy{}, nil
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return &provider.RepoPolicy{}, nil
-	}
-
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(resp.Body)
-	content := buf.String()
-
-	if strings.Contains(content, "DENY_ALL: true") {
-		return &provider.RepoPolicy{DenyAll: true}, nil
-	}
-	return &provider.RepoPolicy{}, nil
+	return provider.ParseRepoPolicy(nil), nil
 }
 
 func (p *CodebergProvider) IsRepoVerified(owner, repo string) bool {

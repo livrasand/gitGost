@@ -1,5 +1,17 @@
-# gitGost Anonymous Contribution Support
-# This file indicates that this repository welcomes anonymous contributions via gitGost.
-#
-# To opt out and block all anonymous contributions via gitGost, add:
-# DENY_ALL: true
+# gitGost repository policy
+# Accepted filenames: .gitgost.yml, .gitgost, gitgost.yml
+# If this file is absent, all anonymous participation types remain allowed.
+
+# Set DENY_ALL: true to disable all of gitGost's anonymous actions.
+DENY_ALL: false
+
+navigation: true
+issues: true
+comments: true
+pull_requests: true
+
+# Optional per-repository limits per hour.
+limits:
+  issues_per_hour: 10
+  comments_per_hour: 20
+  pull_requests_per_hour: 5

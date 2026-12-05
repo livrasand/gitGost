@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	rootprovider "github.com/livrasand/gitGost/internal/provider"
 	"github.com/livrasand/gitGost/internal/tokenpool"
 	"gopkg.in/yaml.v3"
 )
@@ -801,68 +802,88 @@ func GetRefs(owner, repo string) ([]Ref, error) {
 }
 
 type RepoPolicy struct {
-	DenyAll bool `yaml:"DENY_ALL"`
+	DenyAll          bool `yaml:"DENY_ALL"`
+	Navigation       bool `yaml:"navigation"`
+	Issues           bool `yaml:"issues"`
+	Comments         bool `yaml:"comments"`
+	PullRequests     bool `yaml:"pull_requests"`
+	IssueLimit       int  `yaml:"issue_limit"`
+	CommentLimit     int  `yaml:"comment_limit"`
+	PullRequestLimit int  `yaml:"pull_request_limit"`
 }
 
 func GetRepoPolicy(owner, repo string) (*RepoPolicy, error) {
 	token := tokenpool.NextGitHubToken()
-	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/contents/.gitgost.yml", owner, repo)
-
-	req, err := http.NewRequest("GET", apiURL, nil)
-	if err != nil {
-		return &RepoPolicy{}, nil
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "token "+token)
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "gitGost")
-
-	resp, err := githubDo(req, token)
-	if err != nil {
-		return &RepoPolicy{}, nil
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return &RepoPolicy{}, nil
-	}
-
-	var fileResp struct {
-		Content  string `json:"content"`
-		Encoding string `json:"encoding"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&fileResp); err != nil {
-		return &RepoPolicy{}, nil
-	}
-
-	var raw []byte
-	if fileResp.Encoding == "base64" {
-		cleaned := strings.ReplaceAll(fileResp.Content, "\n", "")
-		raw, err = base64.StdEncoding.DecodeString(cleaned)
+	for _, filename := range []string{".gitgost.yml", ".gitgost", "gitgost.yml"} {
+		apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/contents/%s", owner, repo, filename)
+		req, err := http.NewRequest("GET", apiURL, nil)
 		if err != nil {
-			return &RepoPolicy{}, nil
+			continue
 		}
-	} else {
-		raw = []byte(fileResp.Content)
+		if token != "" {
+			req.Header.Set("Authorization", "token "+token)
+		}
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("User-Agent", "gitGost")
+
+		resp, err := githubDo(req, token)
+		if err != nil {
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			continue
+		}
+
+		var fileResp struct {
+			Content  string `json:"content"`
+			Encoding string `json:"encoding"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&fileResp); err != nil {
+			resp.Body.Close()
+			continue
+		}
+		resp.Body.Close()
+
+		var raw []byte
+		if fileResp.Encoding == "base64" {
+			cleaned := strings.ReplaceAll(fileResp.Content, "\n", "")
+			raw, err = base64.StdEncoding.DecodeString(cleaned)
+			if err != nil {
+				continue
+			}
+		} else {
+			raw = []byte(fileResp.Content)
+		}
+
+		p := &RepoPolicy{Navigation: true, Issues: true, Comments: true, PullRequests: true}
+		parsed := rootprovider.ParseRepoPolicy(raw)
+		p.DenyAll = parsed.DenyAll
+		p.Navigation = parsed.Navigation
+		p.Issues = parsed.Issues
+		p.Comments = parsed.Comments
+		p.PullRequests = parsed.PullRequests
+		p.IssueLimit = parsed.IssueLimit
+		p.CommentLimit = parsed.CommentLimit
+		p.PullRequestLimit = parsed.PullRequestLimit
+		return p, nil
 	}
 
-	var policy RepoPolicy
-	if err := yaml.Unmarshal(raw, &policy); err != nil {
-		return &RepoPolicy{}, nil
-	}
-
-	return &policy, nil
+	return &RepoPolicy{Navigation: true, Issues: true, Comments: true, PullRequests: true}, nil
 }
 
 func IsRepoVerified(owner, repo string) bool {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/contents/.gitgost.yml", owner, repo)
-	resp, err := http.Get(url)
-	if err != nil {
-		return false
+	for _, filename := range []string{".gitgost.yml", ".gitgost", "gitgost.yml"} {
+		url := fmt.Sprintf("https://api.github.com/repos/%s/%s/contents/%s", owner, repo, filename)
+		resp, err := http.Get(url)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return true
+			}
+		}
 	}
-	defer resp.Body.Close()
-	return resp.StatusCode == 200
+	return false
 }
 
 func GeneratePRHash(owner, repo, branch string) string {

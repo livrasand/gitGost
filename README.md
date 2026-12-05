@@ -3,9 +3,9 @@
 
 <h1>gitGost</h1>
 
- **Contribute to any Git repository without exposing your identity.**
+ **Privacy should not be a barrier to open source contribution.**
  
-  Zero accounts • Zero tokens • Zero metadata • Designed for strong anonymity
+  Zero accounts • Zero tokens • Zero metadata • Designed to protect personal identity
 
   
   **Hosting:** [Fly.io](https://fly.io/) — Special thanks to the Fly.io team for their support and generosity toward gitGost.
@@ -13,7 +13,11 @@
 
 ---
 
-A community-led free and open-source Git collaboration platform built for privacy, transparency, and developer freedom. Contribute anonymously, manage repositories across multiple forges, and own your workflow without vendor lock-in.
+gitGost does not exist to facilitate low-quality contributions or remove developer responsibility.
+
+It exists to let people participate in open source without having to surrender their personal identity as a requirement.
+
+A community-led free and open-source Git collaboration platform built for privacy, transparency, and developer freedom. Contribute with privacy, manage repositories across multiple forges, and own your workflow without vendor lock-in.
 
 <p align="center">
   <img src="./web/assets/screenshots/home.png" width="100%" />
@@ -38,7 +42,7 @@ git remote add gost https://gitgost.livrasand.com/v1/gh/torvalds/linux
 git checkout -b fix-typo
 git commit -am "fix: obvious typo in README"
 git push gost fix-typo:main
-# → PR opened as @gitgost-anonymous with no direct trace to you; note that gitGost provides strong anonymity features, but not perfect anonymity — see the Threat Model
+# → PR opened as @gitgost-anonymous with your personal identity separated; gitGost provides strong privacy features, but not perfect anonymity — see the Threat Model
 ```
 
 That’s it. No login, token, name, or email required — gitGost provides strong anonymity features, but not perfect anonymity — see the [Threat Model](#threat-model).
@@ -77,7 +81,7 @@ That’s it. No login, token, name, or email required — gitGost provides stron
 > "Fixed GPIO mapping bug in 10s without doxxing risk – @gitgost-anonymous"  
 > [View PR ↗](https://github.com/mehdi7129/inky-photo-frame/pull/3) *(Example from mehdi7129/inky-photo-frame)*
 
-⭐ Star this repo if you believe developers deserve the right to contribute anonymously.
+⭐ Star this repo if you believe developers deserve to participate in open source without giving up their personal identity.
 
 ## Use Your Own Service Account
 
@@ -189,30 +193,33 @@ Please consider a regular donation through [GitHub Sponsors](https://github.com/
 
 Join the gitGost community on Reddit: [https://www.reddit.com/r/gitgost/](https://www.reddit.com/r/gitgost/)
 
-## Repository Opt-Out
+## Maintainer Repository Policy
 
-Maintainers can block anonymous contributions via gitGost by adding `DENY_ALL: true` to the `.gitgost.yml` file in their repository root:
+Maintainers decide which gitGost participation types are available in their repository. gitGost does not impose one contribution model.
+
+Add one of these files at the repository root:
+
+- `.gitgost.yml`
+- `.gitgost`
+- `gitgost.yml`
+
+The first file found in that order is used. If no policy file exists, participation remains allowed by default.
 
 ```yaml
-# .gitgost.yml
-DENY_ALL: true
+DENY_ALL: false
+
+navigation: true
+issues: true
+comments: true
+pull_requests: true
+
+limits:
+  issues_per_hour: 10
+  comments_per_hour: 20
+  pull_requests_per_hour: 5
 ```
 
-When this is set, gitGost will reject any push attempt before creating a fork or PR. Contributors will see:
-
-```text
-remote: CONTRIBUTION BLOCKED
-remote:
-remote: This repository does not accept anonymous contributions
-remote: via gitGost. Please contact the maintainer directly.
-error: push rejected: repository has opted out of gitGost
-```
-
-If the file does not exist or `DENY_ALL` is not set, contributions are allowed by default.
-
-## Repository Policy & Threat Model
-
-See [USAGE_POLICY.md](USAGE_POLICY.md) for repository opt-out, legitimate use cases, restrictions, threat model, and security limits.
+Set a permission to `false` to disable that anonymous action. `DENY_ALL: true` disables navigation and every contribution type. Limits are optional repository-specific hourly limits.
 
 ## gitGost for Resilient Networking is now [Git UPS](https://github.com/livrasand/git-ups). Here's what that means.
 
@@ -232,7 +239,7 @@ Community instances are listed here. Submit a patchset to add your own self-host
 
 Hopefully a more comprehensive guide will be written at some point, but for now feel free to reach out to the [Issues](https://github.com/livrasand/gitGost/issues) if you have any questions.
 
-### Contributing Anonymously
+### Contributing with Privacy
 
 ```bash
 git remote add gost https://gitgost.livrasand.com/v1/gh/livrasand/gitGost
@@ -340,7 +347,7 @@ exiftool -all= -r ./assets/
 git add assets/
 git commit -am "add: project screenshots"
 git push gost my-branch:main
-# → PR opened as @gitgost-anonymous — no metadata, no trace
+# → PR opened as @gitgost-anonymous — personal metadata removed
 ```
 
 > **Note:** exiftool creates backup files (`*_original`) by default. Add `-overwrite_original` to skip them: `exiftool -all= -overwrite_original photo.jpg`.

@@ -323,35 +323,30 @@ func (p *GitLabProvider) CloseMRByURL(mrURL string) error {
 
 func (p *GitLabProvider) GetRepoPolicy(owner, repo string) (*provider.RepoPolicy, error) {
 	t := token()
-	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/repository/files/.gitgost.yml/raw",
-		projectID(owner, repo))
-
-	req, err := http.NewRequest("GET", apiURL, nil)
-	if err != nil {
-		return &provider.RepoPolicy{}, nil
+	for _, filename := range []string{".gitgost.yml", ".gitgost", "gitgost.yml"} {
+		apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/repository/files/%s/raw",
+			projectID(owner, repo), filename)
+		req, err := http.NewRequest("GET", apiURL, nil)
+		if err != nil {
+			continue
+		}
+		if t != "" {
+			authHeader(req)
+		}
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			continue
+		}
+		var buf bytes.Buffer
+		buf.ReadFrom(resp.Body)
+		resp.Body.Close()
+		return provider.ParseRepoPolicy(buf.Bytes()), nil
 	}
-	if t != "" {
-		authHeader(req)
-	}
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return &provider.RepoPolicy{}, nil
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return &provider.RepoPolicy{}, nil
-	}
-
-	var buf bytes.Buffer
-	buf.ReadFrom(resp.Body)
-	content := buf.String()
-
-	if strings.Contains(content, "DENY_ALL: true") {
-		return &provider.RepoPolicy{DenyAll: true}, nil
-	}
-	return &provider.RepoPolicy{}, nil
+	return provider.ParseRepoPolicy(nil), nil
 }
 
 func (p *GitLabProvider) CreateAnonymousIssue(owner, repo, title, body string, labels []string) (string, int, error) {

@@ -49,7 +49,16 @@ func (p *GitHubProvider) GetRepoPolicy(owner, repo string) (*provider.RepoPolicy
 	if ghPolicy == nil {
 		return &provider.RepoPolicy{}, nil
 	}
-	return &provider.RepoPolicy{DenyAll: ghPolicy.DenyAll}, nil
+	return &provider.RepoPolicy{
+		DenyAll:          ghPolicy.DenyAll,
+		Navigation:       ghPolicy.Navigation,
+		Issues:           ghPolicy.Issues,
+		Comments:         ghPolicy.Comments,
+		PullRequests:     ghPolicy.PullRequests,
+		IssueLimit:       ghPolicy.IssueLimit,
+		CommentLimit:     ghPolicy.CommentLimit,
+		PullRequestLimit: ghPolicy.PullRequestLimit,
+	}, nil
 }
 
 func (p *GitHubProvider) IsRepoVerified(owner, repo string) bool {

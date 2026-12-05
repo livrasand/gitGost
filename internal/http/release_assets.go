@@ -52,27 +52,62 @@ func releaseAssetHostAllowed(provider, host string) bool {
 	return false
 }
 
-func resolveUpstreamURL(rawURL, provider string) (*url.URL, error) {
+// resolveReleaseAssetBaseURL devuelve un prefijo constante del servidor terminado en "/"
+// para los hosts permitidos de cada proveedor, evitando que valores controlados por el
+// cliente definan el scheme o el host de la petición saliente (mitigación de SSRF).
+func resolveReleaseAssetBaseURL(provider, host string) (string, bool) {
+	switch provider {
+	case "gh":
+		switch strings.ToLower(host) {
+		case "github.com":
+			return "https://github.com/", true
+		case "api.github.com":
+			return "https://api.github.com/", true
+		case "codeload.github.com":
+			return "https://codeload.github.com/", true
+		case "objects.githubusercontent.com":
+			return "https://objects.githubusercontent.com/", true
+		case "release-assets.githubusercontent.com":
+			return "https://release-assets.githubusercontent.com/", true
+		case "raw.githubusercontent.com":
+			return "https://raw.githubusercontent.com/", true
+		case "media.githubusercontent.com":
+			return "https://media.githubusercontent.com/", true
+		case "gist.githubusercontent.com":
+			return "https://gist.githubusercontent.com/", true
+		}
+	case "gl":
+		if strings.ToLower(host) == "gitlab.com" {
+			return "https://gitlab.com/", true
+		}
+	case "cb":
+		if strings.ToLower(host) == "codeberg.org" {
+			return "https://codeberg.org/", true
+		}
+	}
+	return "", false
+}
+
+func resolveUpstreamURL(rawURL, provider string) (string, string, error) {
 	if _, ok := releaseAssetHosts[provider]; !ok {
-		return nil, errInvalidURLProvider
+		return "", "", errInvalidURLProvider
 	}
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-		return nil, errInvalidURL
+		return "", "", errInvalidURL
 	}
 	if parsed.User != nil {
-		return nil, errInvalidURL
+		return "", "", errInvalidURL
 	}
-	if !releaseAssetHostAllowed(provider, parsed.Host) {
-		return nil, errURLHostNotAllowed
+	base, ok := resolveReleaseAssetBaseURL(provider, parsed.Host)
+	if !ok {
+		return "", "", errURLHostNotAllowed
 	}
-	return &url.URL{
-		Scheme:   "https",
-		Host:     parsed.Host,
-		Path:     parsed.Path,
-		RawPath:  parsed.RawPath,
-		RawQuery: parsed.RawQuery,
-	}, nil
+	target := base + strings.TrimLeft(parsed.EscapedPath(), "/")
+	if parsed.RawQuery != "" {
+		target += "?" + parsed.RawQuery
+	}
+	return target, parsed.Path, nil
 }
 
 func streamProxiedFile(c *gin.Context) {
@@ -94,7 +129,7 @@ func streamProxiedFile(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "url is required"})
 		return
 	}
-	target, err := resolveUpstreamURL(rawURL, provider)
+	targetURL, targetPath, err := resolveUpstreamURL(rawURL, provider)
 	switch {
 	case errors.Is(err, errURLHostNotAllowed):
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": errURLHostNotAllowed.Error()})
@@ -104,7 +139,7 @@ func streamProxiedFile(c *gin.Context) {
 		return
 	}
 
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, target.String(), nil)
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, targetURL, nil)
 	if err != nil {
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "failed to build request"})
 		return
@@ -133,7 +168,7 @@ func streamProxiedFile(c *gin.Context) {
 		return
 	}
 
-	filename := path.Base(target.Path)
+	filename := path.Base(targetPath)
 	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
 		if _, params, e := mime.ParseMediaType(cd); e == nil && params["filename"] != "" {
 			filename = params["filename"]

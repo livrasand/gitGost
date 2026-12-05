@@ -1,0 +1,40 @@
+# Anubis reverse proxy in front of gitgost (gitgost.livrasand.com).
+#
+# This app is private-facing: gitgost has no public IP, so all public traffic
+# enters through anubis-gitgost and is proxied to http://gitgost.flycast.
+# Deploy with:
+#   fly deploy -a anubis-gitgost -c fly.anubis.toml
+#
+# Pin the image digest if you do not want `latest` to upgrade Anubis:
+#   fly deploy -a anubis-gitgost -c fly.anubis.toml \
+#     --image ghcr.io/techarohq/anubis@sha256:<digest>
+#
+# See https://fly.io/docs/reference/configuration/ for more information.
+#
+
+app = 'anubis-gitgost'
+primary_region = 'ams'
+
+[build]
+  image = 'ghcr.io/techarohq/anubis:latest'
+
+[env]
+  BIND = ':8080'
+  COOKIE_DOMAIN = 'gitgost.livrasand.com'
+  DIFFICULTY = '4'
+  REDIRECT_DOMAINS = 'gitgost.livrasand.com'
+  SERVE_ROBOTS_TXT = 'true'
+  SLOG_LEVEL = 'INFO'
+  TARGET = 'http://gitgost.flycast'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  cpu_kind = 'shared'
+  cpus = 1
+  memory_mb = 256

@@ -4,7 +4,7 @@
 #
 
 app = 'gitgost'
-primary_region = 'arn'
+primary_region = 'ams'
 
 [build]
   [build.args]
@@ -39,7 +39,6 @@ primary_region = 'arn'
     path = '/health'
 
 [[vm]]
-  memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
   memory_mb = 256

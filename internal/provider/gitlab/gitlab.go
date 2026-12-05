@@ -364,7 +364,7 @@ func (p *GitLabProvider) CreateAnonymousIssue(owner, repo, title, body string, l
 
 	payload := map[string]interface{}{
 		"title":       title,
-		"description": body,
+		"description": body + github.AnonNotice(),
 	}
 	if len(labels) > 0 {
 		payload["labels"] = strings.Join(labels, ",")

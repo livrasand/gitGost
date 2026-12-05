@@ -135,7 +135,7 @@ func UpdateCommentsKarmaByHash(hash string, karma int) error {
 		return err
 	}
 
-	re := regexp.MustCompile(fmt.Sprintf(`(?m)goster-%s \u00b7 karma \(\d+\) \u00b7 \[report\]\(([^)]+)\)`, regexp.QuoteMeta(hash)))
+	re := regexp.MustCompile(fmt.Sprintf(`(?m)goster-%s · karma \(\d+\) · \[report\]\(([^)]+)\)`, regexp.QuoteMeta(hash)))
 
 	for _, item := range result.Items {
 		parts := strings.Split(item.RepositoryURL, "/")

@@ -474,7 +474,7 @@ func (p *CodebergProvider) CreateAnonymousIssue(owner, repo, title, body string,
 
 	payload := map[string]interface{}{
 		"title": title,
-		"body":  body,
+		"body":  body + github.AnonNotice(),
 	}
 	if len(labels) > 0 {
 		labelIDs, err := p.getLabelIDs(owner, repo, labels)

@@ -98,12 +98,22 @@ type boundedMap[V any] struct {
 	ttl     time.Duration
 }
 
+var (
+	boundedMapJanitorsMu  sync.Mutex
+	boundedMapJanitors    []func()
+	boundedMapJanitorOnce sync.Once
+)
+
 func newBoundedMap[V any](maxSize int, ttl time.Duration) *boundedMap[V] {
-	return &boundedMap[V]{
+	m := &boundedMap[V]{
 		data:    make(map[string]boundedEntry[V]),
 		maxSize: maxSize,
 		ttl:     ttl,
 	}
+	boundedMapJanitorsMu.Lock()
+	boundedMapJanitors = append(boundedMapJanitors, m.PruneExpired)
+	boundedMapJanitorsMu.Unlock()
+	return m
 }
 
 func (m *boundedMap[V]) Get(key string) (V, bool) {
@@ -195,6 +205,37 @@ func (m *boundedMap[V]) Range(fn func(key string, value V) bool) {
 			break
 		}
 	}
+}
+
+func (m *boundedMap[V]) PruneExpired() {
+	if m.ttl <= 0 {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	for key, entry := range m.data {
+		if now.Sub(entry.at) > m.ttl {
+			delete(m.data, key)
+		}
+	}
+}
+
+func startBoundedMapJanitor() {
+	boundedMapJanitorOnce.Do(func() {
+		go func() {
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for range ticker.C {
+				boundedMapJanitorsMu.Lock()
+				janitors := append([]func(){}, boundedMapJanitors...)
+				boundedMapJanitorsMu.Unlock()
+				for _, janitor := range janitors {
+					janitor()
+				}
+			}
+		}()
+	})
 }
 
 func (m *boundedMap[V]) evictOldestLocked(needed int) {
@@ -433,7 +474,7 @@ func ReceivePackHandler(c *gin.Context) {
 		return
 	}
 
-	go recordGlobalBurst(ip)
+	go recordWriteActivity(ip, "push")
 
 	prov := providerFromPath(c.Request.URL.Path)
 
@@ -887,36 +928,29 @@ func ConfigHandler(c *gin.Context) {
 }
 
 var (
-	startTime           = time.Now()
-	dbClient            *database.SupabaseClient
-	dbOnce              sync.Once
-	secretKey           []byte
-	identityMu          sync.Mutex
-	karmaStore          = newBoundedMap[int](karmaStoreMax, 24*time.Hour)
-	reportStore         = newBoundedMap[reportState](reportStoreMax, reportWindow)
-	flaggedStore        = newBoundedMap[time.Time](flaggedStoreMax, flaggedCooldown)
-	blockedStore        = newBoundedMap[bool](blockedStoreMax, 0)
-	panicMode           bool
-	panicMu             sync.Mutex
-	maintenanceMode     bool
-	sponsorBanner       bool
-	panicPassword       string
-	ntfyAdminTopic      string
-	rateLimitStore      = newBoundedMap[[]time.Time](rateLimitStoreMax, rateLimitWindow)
-	rateLimitWindow     = time.Hour
-	rateLimitMaxPRs     = 5
-	policyLimitStore    = newBoundedMap[[]time.Time](10000, time.Hour)
-	globalBurstMu       sync.Mutex
-	globalBurstTimes    []time.Time
-	globalBurstIPs      []string
-	globalBurstWindow   = 60 * time.Second
-	globalBurstMaxTotal = 20
-	globalBurstMaxIPs   = 10
-	globalBurstAlerted  bool
-	recentBurstPRsMu    sync.Mutex
-	recentBurstPRs      []string
-	recentBurstPRsAt    []time.Time
-	recentBurstPRsTTL   = 2 * time.Hour
+	startTime         = time.Now()
+	dbClient          *database.SupabaseClient
+	dbOnce            sync.Once
+	secretKey         []byte
+	identityMu        sync.Mutex
+	karmaStore        = newBoundedMap[int](karmaStoreMax, 24*time.Hour)
+	reportStore       = newBoundedMap[reportState](reportStoreMax, reportWindow)
+	flaggedStore      = newBoundedMap[time.Time](flaggedStoreMax, flaggedCooldown)
+	blockedStore      = newBoundedMap[bool](blockedStoreMax, 0)
+	panicMode         bool
+	panicMu           sync.Mutex
+	maintenanceMode   bool
+	sponsorBanner     bool
+	panicPassword     string
+	ntfyAdminTopic    string
+	rateLimitStore    = newBoundedMap[[]time.Time](rateLimitStoreMax, rateLimitWindow)
+	rateLimitWindow   = time.Hour
+	rateLimitMaxPRs   = 5
+	policyLimitStore  = newBoundedMap[[]time.Time](10000, time.Hour)
+	recentBurstPRsMu  sync.Mutex
+	recentBurstPRs    []string
+	recentBurstPRsAt  []time.Time
+	recentBurstPRsTTL = 2 * time.Hour
 
 	actionTokens   = newBoundedMap[time.Time](actionTokenMax, actionTokenTTL)
 	actionTokenTTL = 10 * time.Minute
@@ -1160,70 +1194,7 @@ func InitSponsorBanner(active bool, source string) {
 }
 
 func isGlobalBurstAlertActive() bool {
-	globalBurstMu.Lock()
-	defer globalBurstMu.Unlock()
-	return globalBurstAlerted
-}
-
-func recordGlobalBurst(ip string) {
-	now := time.Now()
-	globalBurstMu.Lock()
-	defer globalBurstMu.Unlock()
-
-	cutoff := now.Add(-globalBurstWindow)
-	newTimes := globalBurstTimes[:0]
-	newIPs := globalBurstIPs[:0]
-	for i, t := range globalBurstTimes {
-		if t.After(cutoff) {
-			newTimes = append(newTimes, t)
-			newIPs = append(newIPs, globalBurstIPs[i])
-		}
-	}
-	newTimes = append(newTimes, now)
-	newIPs = append(newIPs, ip)
-	globalBurstTimes = newTimes
-	globalBurstIPs = newIPs
-
-	total := len(globalBurstTimes)
-
-	seen := make(map[string]struct{}, total)
-	for _, bip := range globalBurstIPs {
-		seen[bip] = struct{}{}
-	}
-	distinctIPs := len(seen)
-
-	if !globalBurstAlerted && (total >= globalBurstMaxTotal || distinctIPs >= globalBurstMaxIPs) {
-		globalBurstAlerted = true
-		go notifyAdminGlobalBurst(total, distinctIPs)
-	}
-
-	if globalBurstAlerted && total < globalBurstMaxTotal/2 && distinctIPs < globalBurstMaxIPs/2 {
-		globalBurstAlerted = false
-	}
-}
-
-func notifyAdminGlobalBurst(total, distinctIPs int) {
-	if ntfyAdminTopic == "" {
-		return
-	}
-	serviceURL := github.NtfyServiceURL()
-	title := "Suspicious activity detected · gitGost"
-	msg := fmt.Sprintf(
-		"%d push attempts from %d distinct IPs in the last %s. This may indicate bot, script, or coordinated abuse.",
-		total, distinctIPs, globalBurstWindow,
-	)
-	tokActivate := newActionToken()
-	tokRollback := newActionToken()
-	tokDeactivate := newActionToken()
-	actions := fmt.Sprintf(
-		`http, Activate Panic, %s/admin/panic, method=POST, body={"token":"%s","active":true}, clear=true; http, Close Burst PRs, %s/admin/rollback, method=POST, body={"token":"%s"}, clear=true; http, Deactivate Panic, %s/admin/panic, method=POST, body={"token":"%s","active":false}`,
-		serviceURL, tokActivate,
-		serviceURL, tokRollback,
-		serviceURL, tokDeactivate,
-	)
-	if err := github.PublishNtfyAdmin(ntfyAdminTopic, title, msg, actions); err != nil {
-		utils.Log("ntfy global burst alert error: %v", err)
-	}
+	return botRiskLevelNow() != botRiskNone
 }
 
 func policyLimitReached(c *gin.Context, action string, policy *provider.RepoPolicy) bool {
@@ -1263,7 +1234,7 @@ func notifyAdminRateLimit(ip string, count int) {
 	}
 	serviceURL := github.NtfyServiceURL()
 	title := "Rate limit exceeded · gitGost"
-	msg := fmt.Sprintf("IP %s exceeded the limit of %d PRs/hour (attempts: %d).", ip, rateLimitMaxPRs, count)
+	msg := fmt.Sprintf("A hashed visitor bucket exceeded the limit of %d PRs/hour (attempts: %d). No IP address was stored.", rateLimitMaxPRs, count)
 	tokActivate := newActionToken()
 	tokRollback := newActionToken()
 	tokDeactivate := newActionToken()

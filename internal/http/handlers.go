@@ -2434,6 +2434,10 @@ func GitLabWikiProxyHandler(c *gin.Context) {
 	c.Data(http.StatusOK, resp.Header.Get("Content-Type"), body)
 }
 
+func formatCommentLegend(hash string, karma int, reportURL string) string {
+	return fmt.Sprintf("\n\n---\ngoster-%s · karma (%d) · [report](%s)\n\n%s", hash, karma, reportURL, github.AnonNoticeBody())
+}
+
 func CreateAnonymousCommentHandler(c *gin.Context) {
 	if isPanicMode() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
@@ -2503,7 +2507,7 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	legend := fmt.Sprintf("\n\n---\ngoster-%s · karma (%d) · [report](%s)", hash, karma, reportURL)
+	legend := formatCommentLegend(hash, karma, reportURL)
 	bodyWithLegend := req.Body + legend
 
 	prov := providerFromPath(c.Request.URL.Path)
@@ -2639,7 +2643,7 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	legend := fmt.Sprintf("\n\n---\ngoster-%s · karma (%d) · [report](%s)", hash, karma, reportURL)
+	legend := formatCommentLegend(hash, karma, reportURL)
 	bodyWithLegend := req.Body + legend
 
 	prov := providerFromPath(c.Request.URL.Path)
@@ -2754,7 +2758,7 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	legend := fmt.Sprintf("\n\n---\ngoster-%s · karma (%d) · [report](%s)", hash, karma, reportURL)
+	legend := formatCommentLegend(hash, karma, reportURL)
 	bodyWithLegend := req.Body + legend
 
 	prov := providerFromPath(c.Request.URL.Path)

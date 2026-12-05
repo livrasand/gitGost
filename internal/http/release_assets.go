@@ -52,37 +52,36 @@ func releaseAssetHostAllowed(provider, host string) bool {
 	return false
 }
 
-// resolveReleaseAssetBaseURL devuelve un prefijo constante del servidor terminado en "/"
-// para los hosts permitidos de cada proveedor, evitando que valores controlados por el
-// cliente definan el scheme o el host de la petición saliente (mitigación de SSRF).
-func resolveReleaseAssetBaseURL(provider, host string) (string, bool) {
+// resolveReleaseAssetHost devuelve el hostname literal permitido para cada proveedor
+// sin reutilizar el valor controlado por el cliente.
+func resolveReleaseAssetHost(provider, host string) (string, bool) {
 	switch provider {
 	case "gh":
 		switch strings.ToLower(host) {
 		case "github.com":
-			return "https://github.com/", true
+			return "github.com", true
 		case "api.github.com":
-			return "https://api.github.com/", true
+			return "api.github.com", true
 		case "codeload.github.com":
-			return "https://codeload.github.com/", true
+			return "codeload.github.com", true
 		case "objects.githubusercontent.com":
-			return "https://objects.githubusercontent.com/", true
+			return "objects.githubusercontent.com", true
 		case "release-assets.githubusercontent.com":
-			return "https://release-assets.githubusercontent.com/", true
+			return "release-assets.githubusercontent.com", true
 		case "raw.githubusercontent.com":
-			return "https://raw.githubusercontent.com/", true
+			return "raw.githubusercontent.com", true
 		case "media.githubusercontent.com":
-			return "https://media.githubusercontent.com/", true
+			return "media.githubusercontent.com", true
 		case "gist.githubusercontent.com":
-			return "https://gist.githubusercontent.com/", true
+			return "gist.githubusercontent.com", true
 		}
 	case "gl":
 		if strings.ToLower(host) == "gitlab.com" {
-			return "https://gitlab.com/", true
+			return "gitlab.com", true
 		}
 	case "cb":
 		if strings.ToLower(host) == "codeberg.org" {
-			return "https://codeberg.org/", true
+			return "codeberg.org", true
 		}
 	}
 	return "", false
@@ -99,13 +98,13 @@ func resolveUpstreamURL(rawURL, provider string) (string, string, error) {
 	if parsed.User != nil {
 		return "", "", errInvalidURL
 	}
-	base, ok := resolveReleaseAssetBaseURL(provider, parsed.Host)
+	host, ok := resolveReleaseAssetHost(provider, parsed.Host)
 	if !ok {
 		return "", "", errURLHostNotAllowed
 	}
-	target := base + strings.TrimLeft(parsed.EscapedPath(), "/")
+	target := "https://" + host + "/" + strings.TrimLeft(parsed.EscapedPath(), "/")
 	if parsed.RawQuery != "" {
-		target += "?" + parsed.RawQuery
+		target = target + "?" + parsed.RawQuery
 	}
 	return target, parsed.Path, nil
 }

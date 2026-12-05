@@ -434,7 +434,7 @@
 </div>
         <div class="suspension-banner-content">
             <strong>Service Temporarily Suspended</strong>
-            The website is offline to protect the service and its users from relentless AI scrapers and crawlers. Repositories remain available over git.
+            The website is offline to protect the service and its users from relentless AI scrapers and crawlers. GitGost cloning and fetching are disabled; pushes remain available.
         </div>
     </div>
 
@@ -445,13 +445,6 @@
 
         <main class="main-content">
             <div class="section-content">
-                <div class="section-title">repositories stay available over git</div>
-                <p>Clone, fetch and push keep working while the website is offline:</p>
-                <div class="code-box">
-                    <code id="clone-cmd">git clone https://gitgost.livrasand.com/&lt;owner&gt;/&lt;repo&gt;.git</code>
-                    <button type="button" class="copy-btn" onclick="copyClone()">copy</button>
-                </div>
-
                 <div class="section-title">next steps</div>
                 <p>The site polls its status every hour and will reload automatically once maintenance mode is disabled. Try again in a few minutes.</p>
             </div>
@@ -530,38 +523,6 @@
             });
         }
 
-        function fallbackCopy(text) {
-            var ta = document.createElement("textarea");
-            ta.value = text;
-            ta.style.position = "fixed";
-            ta.style.opacity = "0";
-            document.body.appendChild(ta);
-            ta.select();
-            try { document.execCommand("copy"); } catch (e) {}
-            document.body.removeChild(ta);
-        }
-
-        function copyClone() {
-            var el = document.getElementById("clone-cmd");
-            if (!el) return;
-            var text = el.textContent;
-            var btn = document.querySelector(".copy-btn");
-            function done() {
-                if (!btn) return;
-                var prev = btn.textContent;
-                btn.textContent = "copied!";
-                setTimeout(function () { btn.textContent = prev; }, 1500);
-            }
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(done, function () {
-                    fallbackCopy(text);
-                    done();
-                });
-            } else {
-                fallbackCopy(text);
-                done();
-            }
-        }
 
         (function () {
             var tries = 0;

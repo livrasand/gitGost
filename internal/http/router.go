@@ -120,24 +120,6 @@ func prCheckLimiter() gin.HandlerFunc {
 	return prCheckWindowLimiter("PR check rate limit exceeded", prCheckLimiterMax, prCheckLimiterWin)
 }
 
-var (
-	v2LimiterStore = newBoundedMap[[]time.Time](prCheckLimiterStoreMax, v2LimiterWin)
-	v2LimiterMax   = 30
-	v2LimiterWin   = time.Minute
-)
-
-func v2Limiter() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		ip := clientip.Key(c)
-		count := windowAdd(v2LimiterStore, ip, time.Now(), v2LimiterWin, v2LimiterMax)
-		if count > v2LimiterMax {
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "v2 rate limit exceeded"})
-			return
-		}
-		c.Next()
-	}
-}
-
 const (
 	v1WriteLimiterMax = 10
 	v1WriteLimiterWin = time.Minute
@@ -151,29 +133,6 @@ func v1WriteLimiter() gin.HandlerFunc {
 		count := windowAdd(v1WriteLimiterStore, ip, time.Now(), v1WriteLimiterWin, v1WriteLimiterMax)
 		if count > v1WriteLimiterMax {
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "anonymous write rate limit exceeded"})
-			return
-		}
-		c.Next()
-	}
-}
-
-const (
-	gitFetchLimiterMax = 60
-	gitFetchLimiterWin = time.Minute
-)
-
-var gitFetchLimiterStore = newBoundedMap[[]time.Time](prCheckLimiterStoreMax, gitFetchLimiterWin)
-
-func gitFetchLimiter() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if c.Query("service") == "git-receive-pack" {
-			c.Next()
-			return
-		}
-		ip := clientip.Key(c)
-		count := windowAdd(gitFetchLimiterStore, ip, time.Now(), gitFetchLimiterWin, gitFetchLimiterMax)
-		if count > gitFetchLimiterMax {
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "git fetch rate limit exceeded"})
 			return
 		}
 		c.Next()
@@ -224,7 +183,6 @@ func isValidRepoName(name string) bool {
 
 var gitSmartHTTPSuffixes = []string{
 	"/info/refs",
-	"/git-upload-pack",
 	"/git-receive-pack",
 }
 
@@ -245,6 +203,10 @@ func anonymousAuthMiddleware() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+func cloneDisabledHandler(c *gin.Context) {
+	c.AbortWithStatusJSON(http.StatusGone, gin.H{"error": "Git clone and fetch through gitGost are disabled"})
 }
 
 func SetupRouter(cfg *config.Config) *gin.Engine {
@@ -291,13 +253,12 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 	{
 		refsHandler := func(c *gin.Context) {
 			service := c.Query("service")
-			if service == "git-upload-pack" && policyRejected(c, "navigation") {
+			if service == "git-upload-pack" {
+				c.AbortWithStatusJSON(http.StatusGone, gin.H{"error": "Git clone and fetch through gitGost are disabled"})
 				return
 			}
 			if service == "git-receive-pack" {
 				ReceivePackDiscoveryHandler(c)
-			} else if service == "git-upload-pack" {
-				UploadPackDiscoveryHandler(c)
 			} else {
 				c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Unsupported service"})
 			}
@@ -305,9 +266,9 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 
 		gh := v1.Group("/gh")
 		{
-			gh.GET("/:owner/:repo/info/refs", gitFetchLimiter(), refsHandler)
+			gh.GET("/:owner/:repo/info/refs", refsHandler)
 			gh.POST("/:owner/:repo/git-receive-pack", ReceivePackHandler)
-			gh.POST("/:owner/:repo/git-upload-pack", gitFetchLimiter(), UploadPackHandler)
+			gh.POST("/:owner/:repo/git-upload-pack", cloneDisabledHandler)
 			gh.GET("/:owner/:repo/issues/templates", GetIssueTemplatesHandler)
 			gh.POST("/:owner/:repo/issues/anonymous", v1WriteLimiter(), CreateAnonymousIssueHandler)
 			gh.POST("/:owner/:repo/issues/:number/reactions", v1WriteLimiter(), CreateReactionHandler)
@@ -319,9 +280,9 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 
 		gl := v1.Group("/gl")
 		{
-			gl.GET("/:owner/:repo/info/refs", gitFetchLimiter(), refsHandler)
+			gl.GET("/:owner/:repo/info/refs", refsHandler)
 			gl.POST("/:owner/:repo/git-receive-pack", ReceivePackHandler)
-			gl.POST("/:owner/:repo/git-upload-pack", gitFetchLimiter(), UploadPackHandler)
+			gl.POST("/:owner/:repo/git-upload-pack", cloneDisabledHandler)
 			gl.POST("/:owner/:repo/issues/anonymous", v1WriteLimiter(), CreateAnonymousIssueHandler)
 			gl.POST("/:owner/:repo/issues/:number/comments/anonymous", v1WriteLimiter(), CreateAnonymousCommentHandler)
 			gl.POST("/:owner/:repo/issues/:number/reactions", v1WriteLimiter(), CreateReactionHandler)
@@ -331,9 +292,9 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 
 		cb := v1.Group("/cb")
 		{
-			cb.GET("/:owner/:repo/info/refs", gitFetchLimiter(), refsHandler)
+			cb.GET("/:owner/:repo/info/refs", refsHandler)
 			cb.POST("/:owner/:repo/git-receive-pack", ReceivePackHandler)
-			cb.POST("/:owner/:repo/git-upload-pack", gitFetchLimiter(), UploadPackHandler)
+			cb.POST("/:owner/:repo/git-upload-pack", cloneDisabledHandler)
 			cb.POST("/:owner/:repo/issues/anonymous", v1WriteLimiter(), CreateAnonymousIssueHandler)
 			cb.POST("/:owner/:repo/issues/:number/comments/anonymous", v1WriteLimiter(), CreateAnonymousCommentHandler)
 			cb.POST("/:owner/:repo/issues/:number/reactions", v1WriteLimiter(), CreateReactionHandler)
@@ -344,14 +305,6 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 
 	r.GET("/v1/moderation/report", ReportHashHandler)
 	r.POST("/v1/moderation/report", ReportHashHandler)
-
-	v2 := r.Group("/v2")
-	v2.Use(sizeLimitMiddleware(), v2Limiter())
-	{
-		v2.POST("/jobs", CreateRemoteJobHandler)
-		v2.GET("/jobs/:id", GetRemoteJobHandler)
-		v2.DELETE("/jobs/:id", DeleteRemoteJobHandler)
-	}
 
 	api := r.Group("/api")
 	{

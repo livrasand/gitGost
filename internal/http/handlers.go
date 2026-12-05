@@ -40,8 +40,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-var uploadPackClient = newSafeHTTPClient(10 * time.Minute)
-
 func doGitHubWithTokenRotation(client *http.Client, buildRequest func(string) (*http.Request, error), fallbackToken string) (*http.Response, error) {
 	tokens := tokenpool.GitHubTokens()
 	if len(tokens) == 0 {
@@ -763,107 +761,6 @@ func ReceivePackHandler(c *gin.Context) {
 	c.Writer.Flush()
 
 	time.Sleep(100 * time.Millisecond)
-}
-
-func UploadPackDiscoveryHandler(c *gin.Context) {
-	owner := c.Param("owner")
-	repo := c.Param("repo")
-
-	prov := providerFromPath(c.Request.URL.Path)
-	token := os.Getenv(prov.TokenEnvVar())
-
-	q := url.Values{}
-	q.Set("service", "git-upload-pack")
-	for k, vals := range c.Request.URL.Query() {
-		if k == "service" {
-			continue
-		}
-		for _, v := range vals {
-			q.Add(k, v)
-		}
-	}
-	remoteURL := prov.CloneURL(owner, repo) + "/info/refs?" + q.Encode()
-	req, err := http.NewRequest("GET", remoteURL, nil)
-	if err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "failed to build request"})
-		return
-	}
-	req.Header.Set("User-Agent", "git/2.0")
-	if token != "" {
-		req.Header.Set("Authorization", "Basic "+basicAuth("x-access-token", token))
-	}
-
-	resp, err := uploadPackClient.Do(req)
-	if err != nil {
-		utils.Log("UploadPackDiscovery error: %v", err)
-		c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "failed to reach remote"})
-		return
-	}
-	defer resp.Body.Close()
-
-	c.Writer.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
-	c.Writer.Header().Set("WWW-Authenticate", "None")
-	c.Writer.WriteHeader(resp.StatusCode)
-	if _, err := io.Copy(c.Writer, resp.Body); err != nil {
-		utils.Log("UploadPackDiscovery copy error (status %d): %v", resp.StatusCode, err)
-	}
-}
-
-func UploadPackHandler(c *gin.Context) {
-	owner := c.Param("owner")
-	repo := c.Param("repo")
-
-	if policyRejected(c, "navigation") {
-		return
-	}
-
-	const maxUploadBytes = 50 * 1024 * 1024
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes)
-	body, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		if err.Error() == "http: request body too large" {
-			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
-			return
-		}
-		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "failed to read body"})
-		return
-	}
-
-	prov := providerFromPath(c.Request.URL.Path)
-	token := os.Getenv(prov.TokenEnvVar())
-
-	remoteURL := prov.CloneURL(owner, repo) + "/git-upload-pack"
-	req, err := http.NewRequest("POST", remoteURL, bytes.NewReader(body))
-	if err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "failed to build request"})
-		return
-	}
-	req.Header.Set("Content-Type", "application/x-git-upload-pack-request")
-	req.Header.Set("Accept", "application/x-git-upload-pack-result")
-	req.Header.Set("User-Agent", "git/2.0")
-	if gp := c.Request.Header.Get("Git-Protocol"); gp != "" {
-		req.Header.Set("Git-Protocol", gp)
-	}
-	if ce := c.Request.Header.Get("Content-Encoding"); ce != "" {
-		req.Header.Set("Content-Encoding", ce)
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Basic "+basicAuth("x-access-token", token))
-	}
-
-	resp, err := uploadPackClient.Do(req)
-	if err != nil {
-		utils.Log("UploadPack error: %v", err)
-		c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "failed to reach GitHub"})
-		return
-	}
-	defer resp.Body.Close()
-
-	c.Writer.Header().Set("Content-Type", "application/x-git-upload-pack-result")
-	c.Writer.WriteHeader(resp.StatusCode)
-	if _, err := io.Copy(c.Writer, resp.Body); err != nil {
-		utils.Log("UploadPack copy error: %v", err)
-	}
 }
 
 func basicAuth(username, password string) string {

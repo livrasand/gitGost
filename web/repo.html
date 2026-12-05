@@ -1932,65 +1932,63 @@
         .clone-modal-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(0,0,0,0.45);
             z-index: 1000;
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.45);
         }
         .clone-modal {
-            background: var(--bg);
-            border: 1px solid var(--border);
-            border-radius: 0;
-            padding: 1.25rem 1.5rem;
             width: 420px;
             max-width: 95vw;
+            padding: 1.25rem 1.5rem;
+            background: var(--bg);
+            border: 1px solid var(--border);
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            box-shadow: none;
         }
         .clone-modal-title {
+            margin-bottom: 0.5rem;
+            color: var(--fg);
             font-size: 0.85rem;
             font-weight: 600;
-            color: var(--fg);
+        }
+        .clone-modal-note {
             margin-bottom: 1rem;
-        }
-        .clone-option {
-            margin-bottom: 0.75rem;
-        }
-        .clone-option-label {
-            font-size: 0.7rem;
             color: var(--fg-muted);
+            font-size: 0.72rem;
+            line-height: 1.5;
+        }
+        .clone-option { margin-bottom: 0.75rem; }
+        .clone-option-label {
             margin-bottom: 0.25rem;
+            color: var(--fg-muted);
+            font-size: 0.7rem;
         }
-        .clone-option-row {
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-        }
+        .clone-option-row { display: flex; align-items: center; gap: 0.4rem; }
         .clone-option-code {
             flex: 1;
-            background: var(--bg-secondary);
-            border: 1px solid var(--border);
-            border-radius: 0;
-            padding: 0.35rem 0.6rem;
-            font-size: 0.72rem;
-            color: var(--fg);
-            white-space: nowrap;
             overflow: hidden;
+            padding: 0.35rem 0.6rem;
+            border: 1px solid var(--border);
+            background: var(--bg-secondary);
+            color: var(--fg);
+            font-size: 0.72rem;
             text-overflow: ellipsis;
+            white-space: nowrap;
         }
-        .clone-copy-btn {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.68rem;
+        .clone-copy-btn,
+        .clone-close-btn {
             padding: 0.3rem 0.55rem;
             border: 1px solid var(--border);
-            border-radius: 0;
             background: none;
             color: var(--fg-muted);
+            font-family: inherit;
+            font-size: 0.68rem;
             cursor: pointer;
-            flex-shrink: 0;
         }
-        .clone-copy-btn:hover { background: var(--bg-hover); }
+        .clone-copy-btn:hover,
+        .clone-close-btn:hover { background: var(--bg-hover); }
         .clone-modal-footer {
             display: flex;
             justify-content: flex-end;
@@ -1998,17 +1996,7 @@
             padding-top: 0.75rem;
             border-top: 1px solid var(--border);
         }
-        .clone-close-btn {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.75rem;
-            padding: 0.35rem 0.75rem;
-            border: 1px solid var(--border);
-            border-radius: 0;
-            background: none;
-            color: var(--fg);
-            cursor: pointer;
-        }
-        .clone-close-btn:hover { opacity: 0.75; }
+        .clone-close-btn { color: var(--fg); }
 
         .statusbar {
             position: sticky;
@@ -3349,21 +3337,6 @@
                         padding: 1rem;
                     }
 
-                    .clone-modal {
-                        padding: 1rem;
-                        width: 100%;
-                    }
-
-                    .clone-option-row {
-                        flex-direction: column;
-                        align-items: stretch;
-                    }
-
-                    .clone-copy-btn {
-                        width: 100%;
-                        text-align: center;
-                    }
-
                     .sidebar-tags {
                         gap: 0.2rem;
                     }
@@ -3651,10 +3624,7 @@
                             <span id="msb-star-text">Star</span>
                             <span id="msb-star-count"></span>
                         </button>
-                        <button class="msb-btn" onclick="doClone()">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="none"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 8.25a2.75 2.75 0 1 0 0-5.5a2.75 2.75 0 0 0 0 5.5m0 0V12m0 3.75a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 0 0 0-5.5m0 0V12m10-3.75a2.75 2.75 0 1 0 0-5.5a2.75 2.75 0 0 0 0 5.5m0 0V9a3 3 0 0 1-3 3H7"/></svg>
-                            Clone
-                        </button>
+                        <button class="msb-btn" onclick="doClone()">Clone from original</button>
                         <button class="msb-btn" onclick="openOriginalRepo()">
                             <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="none"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.25 3.75h-2.5a4 4 0 0 0-4 4v8.5a4 4 0 0 0 4 4h8.5a4 4 0 0 0 4-4v-2.5m-6.5-10h5.5c.276 0 .526.112.707.293m.293 6.207v-5.5a1 1 0 0 0-.293-.707M12.75 11.25l6.5-6.5l.707-.707"/></svg>
                             Open Original
@@ -3712,10 +3682,7 @@
 	<path d="M0 0h24v24H0z" fill="none" />
 	<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.704 4.325a1.5 1.5 0 0 1 2.592 0l1.818 3.12a1.5 1.5 0 0 0 .978.712l3.53.764a1.5 1.5 0 0 1 .8 2.465l-2.405 2.693a1.5 1.5 0 0 0-.374 1.15l.363 3.593a1.5 1.5 0 0 1-2.097 1.524l-3.304-1.456a1.5 1.5 0 0 0-1.21 0l-3.304 1.456a1.5 1.5 0 0 1-2.097-1.524l.363-3.593a1.5 1.5 0 0 0-.373-1.15l-2.406-2.693a1.5 1.5 0 0 1 .8-2.465l3.53-.764a1.5 1.5 0 0 0 .979-.711z" />
 </svg> <span id="sb-star-text">Star</span> <span id="sb-star-count"></span></button>
-                    <button class="sidebar-btn" onclick="doClone()"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
-	<path d="M0 0h24v24H0z" fill="none" />
-	<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 8.25a2.75 2.75 0 1 0 0-5.5a2.75 2.75 0 0 0 0 5.5m0 0V12m0 3.75a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 0 0 0-5.5m0 0V12m10-3.75a2.75 2.75 0 1 0 0-5.5a2.75 2.75 0 0 0 0 5.5m0 0V9a3 3 0 0 1-3 3H7" />
-</svg> Clone</button>
+                    <button class="sidebar-btn" onclick="doClone()">Clone from original</button>
                     <button class="sidebar-btn" onclick="openOriginalRepo()"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
 	<path d="M0 0h24v24H0z" fill="none" />
 	<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.25 3.75h-2.5a4 4 0 0 0-4 4v8.5a4 4 0 0 0 4 4h8.5a4 4 0 0 0 4-4v-2.5m-6.5-10h5.5c.276 0 .526.112.707.293m.293 6.207v-5.5a1 1 0 0 0-.293-.707M12.75 11.25l6.5-6.5l.707-.707" />
@@ -10527,26 +10494,37 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
 
         function doClone() {
             if (document.getElementById('clone-modal-overlay')) return;
-            const host = `gitgost.livrasand.com/v1/${rv.provider}/${rv.owner}/${rv.repo}`;
-            let githubBase = `https://gitlab.com/${rv.owner}/${rv.repo}`;
-            if (rv.provider === 'gh') githubBase = `https://github.com/${rv.owner}/${rv.repo}`;
-            else if (rv.provider === 'cb') githubBase = `https://codeberg.org/${rv.owner}/${rv.repo}`;
+            const forgeHosts = {
+                gh: 'github.com',
+                gl: 'gitlab.com',
+                cb: 'codeberg.org',
+            };
+            const forgeHost = forgeHosts[rv.provider];
+            if (!forgeHost) {
+                window.alert('Cloning from the original forge is unavailable for this repository.');
+                return;
+            }
+
+            const owner = encodeURIComponent(rv.owner);
+            const repo = encodeURIComponent(rv.repo);
+            const originalURL = `https://${forgeHost}/${owner}/${repo}.git`;
+            const gitGostPushURL = `https://gitgost.livrasand.com/v1/${rv.provider}/${owner}/${repo}`;
             const options = [
-                { label: 'clone / push',  cmd: `git clone https://anon:@${host}` },
-                { label: 'push (update)', cmd: `git remote add gost https://${host}` },
-                { label: 'clone via GREN', cmd: `git gost clone ${githubBase}` },
+                { label: 'Clone from original forge', cmd: `git clone ${originalURL}` },
+                { label: 'GitGost remote (push only)', cmd: `git remote add gost ${gitGostPushURL}` },
             ];
             const overlay = document.createElement('div');
             overlay.id = 'clone-modal-overlay';
             overlay.className = 'clone-modal-overlay';
             overlay.innerHTML = `
-                <div class="clone-modal">
-                    <div class="clone-modal-title"># clone ${escHtml(rv.owner)}/${escHtml(rv.repo)}</div>
-                    ${options.map((o, i) => `
+                <div class="clone-modal" role="dialog" aria-modal="true" aria-labelledby="clone-modal-title">
+                    <div class="clone-modal-title" id="clone-modal-title"># ${escHtml(rv.owner)}/${escHtml(rv.repo)}</div>
+                    <div class="clone-modal-note">Cloning uses the original forge directly. The GitGost remote is only for pushes.</div>
+                    ${options.map((option, i) => `
                         <div class="clone-option">
-                            <div class="clone-option-label">${o.label}</div>
+                            <div class="clone-option-label">${option.label}</div>
                             <div class="clone-option-row">
-                                <div class="clone-option-code" id="clone-cmd-${i}">${escHtml(o.cmd)}</div>
+                                <div class="clone-option-code" id="clone-cmd-${i}">${escHtml(option.cmd)}</div>
                                 <button class="clone-copy-btn" onclick="_copyCloneCmd(${i})">copy</button>
                             </div>
                         </div>`).join('')}
@@ -10554,21 +10532,30 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                         <button class="clone-close-btn" onclick="_closeCloneModal()">close</button>
                     </div>
                 </div>`;
-            overlay.addEventListener('click', e => { if (e.target === overlay) _closeCloneModal(); });
+            overlay.addEventListener('click', event => {
+                if (event.target === overlay) _closeCloneModal();
+            });
             document.body.appendChild(overlay);
         }
 
         function _closeCloneModal() {
-            const el = document.getElementById('clone-modal-overlay');
-            if (el) el.remove();
+            document.getElementById('clone-modal-overlay')?.remove();
         }
 
-        function _copyCloneCmd(i) {
-            const el = document.getElementById(`clone-cmd-${i}`);
+        function _copyCloneCmd(index) {
+            const el = document.getElementById(`clone-cmd-${index}`);
             if (!el) return;
+            const button = el.nextElementSibling;
+            if (!navigator.clipboard?.writeText) {
+                if (button) button.textContent = 'copy unavailable';
+                return;
+            }
             navigator.clipboard.writeText(el.textContent).then(() => {
-                const btn = el.nextElementSibling;
-                if (btn) { btn.textContent = 'copied!'; setTimeout(() => btn.textContent = 'copy', 1500); }
+                if (!button) return;
+                button.textContent = 'copied!';
+                setTimeout(() => { button.textContent = 'copy'; }, 1500);
+            }).catch(() => {
+                if (button) button.textContent = 'copy unavailable';
             });
         }
 

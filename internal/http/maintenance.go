@@ -22,8 +22,7 @@ const maintenanceFallbackPage = `<!DOCTYPE html>
 <body style="font-family: sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1rem;">
 <h1>gitGost</h1>
 <p>The site is temporarily offline due to heavy automated traffic.</p>
-<p>Repositories remain available via git access:</p>
-<pre>git clone https://gitgost.livrasand.com/&lt;owner&gt;/&lt;repo&gt;.git</pre>
+<p>Git cloning and fetching through gitGost are disabled. You can still push contributions through the documented write endpoints.</p>
 </body>
 </html>
 `
@@ -40,7 +39,6 @@ func maintenanceAllowedPath(path string) bool {
 		return true
 	}
 	if strings.HasSuffix(path, "/info/refs") ||
-		strings.HasSuffix(path, "/git-upload-pack") ||
 		strings.HasSuffix(path, "/git-receive-pack") {
 		return true
 	}

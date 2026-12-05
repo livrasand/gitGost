@@ -301,6 +301,19 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 			cb.POST("/:owner/:repo/issues/:number/comments/:comment_id/reactions", v1WriteLimiter(), CreateReactionHandler)
 			cb.POST("/:owner/:repo/pulls/:number/comments/anonymous", v1WriteLimiter(), CreateAnonymousPRCommentHandler)
 		}
+
+		gt := v1.Group("/gt")
+		{
+			gt.GET("/:owner/:repo/info/refs", refsHandler)
+			gt.POST("/:owner/:repo/git-receive-pack", ReceivePackHandler)
+			gt.POST("/:owner/:repo/git-upload-pack", cloneDisabledHandler)
+			gt.GET("/:owner/:repo/issues/templates", GetIssueTemplatesHandler)
+			gt.POST("/:owner/:repo/issues/anonymous", v1WriteLimiter(), CreateAnonymousIssueHandler)
+			gt.POST("/:owner/:repo/issues/:number/comments/anonymous", v1WriteLimiter(), CreateAnonymousCommentHandler)
+			gt.POST("/:owner/:repo/issues/:number/reactions", v1WriteLimiter(), CreateReactionHandler)
+			gt.POST("/:owner/:repo/issues/:number/comments/:comment_id/reactions", v1WriteLimiter(), CreateReactionHandler)
+			gt.POST("/:owner/:repo/pulls/:number/comments/anonymous", v1WriteLimiter(), CreateAnonymousPRCommentHandler)
+		}
 	}
 
 	r.GET("/v1/moderation/report", ReportHashHandler)
@@ -334,6 +347,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 		api.GET("/package-file/:provider/:owner/:repo", proxyLimiter(), PackageFileDownloadHandler)
 		api.GET("/trending/:provider", proxyLimiter(), TrendingHandler)
 		api.GET("/cb-proxy/*path", proxyLimiter(), CodebergProxyHandler)
+		api.GET("/gt-proxy/*path", proxyLimiter(), GiteaProxyHandler)
 		api.GET("/gl-proxy/*path", proxyLimiter(), GitLabProxyHandler)
 		api.GET("/gl-notes/:owner/:repo/:number", proxyLimiter(), GitLabIssueNotesProxyHandler)
 		api.GET("/gl-commit-count/:owner/:repo", proxyLimiter(), GitLabCommitCountHandler)
@@ -377,7 +391,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 				return
 			}
 			parts := strings.Split(strings.Trim(c.Request.URL.Path, "/"), "/")
-			isProvider := len(parts) > 0 && (parts[0] == "gh" || parts[0] == "gl" || parts[0] == "cb")
+			isProvider := len(parts) > 0 && (parts[0] == "gh" || parts[0] == "gl" || parts[0] == "cb" || parts[0] == "gt")
 			if isProvider && len(parts) >= 2 {
 				if len(parts) == 2 {
 					serveDocumentWithGate(c, "./web/profile.html")

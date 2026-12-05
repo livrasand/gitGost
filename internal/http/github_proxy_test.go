@@ -82,6 +82,87 @@ func TestGitHubAPIProxyHandlerRotatesRateLimitedToken(t *testing.T) {
 	}
 }
 
+func TestGitHubAPIProxyHandlerUsesClientTokenAfterServerRateLimit(t *testing.T) {
+	oldTransport := http.DefaultTransport
+	var authorizations []string
+	http.DefaultTransport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		authorization := req.Header.Get("Authorization")
+		authorizations = append(authorizations, authorization)
+		status := http.StatusTooManyRequests
+		body := `{"message":"rate limit exceeded"}`
+		if authorization == "token client-token" {
+			status = http.StatusOK
+			body = `[{"id":1}]`
+		}
+		return &http.Response{
+			StatusCode: status,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    req,
+		}, nil
+	})
+	defer func() { http.DefaultTransport = oldTransport }()
+	t.Setenv("GITHUB_TOKEN", "server-token")
+	t.Setenv("GITHUB2_TOKEN", "")
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/api/gh-proxy/*path", GitHubAPIProxyHandler)
+	req := httptest.NewRequest(http.MethodGet, "/api/gh-proxy/repos/owner/repo", nil)
+	req.Header.Set("Authorization", "token client-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK || w.Body.String() != `[{"id":1}]` {
+		t.Fatalf("response = %d %q", w.Code, w.Body.String())
+	}
+	if len(authorizations) != 2 || authorizations[0] != "token server-token" || authorizations[1] != "token client-token" {
+		t.Fatalf("authorizations used = %v", authorizations)
+	}
+}
+
+func TestCompareHandlerUsesClientTokenAfterServerRateLimit(t *testing.T) {
+	oldTransport := http.DefaultTransport
+	var authorizations []string
+	http.DefaultTransport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "api.github.com" || !strings.Contains(req.URL.Path, "/compare/main...feature") {
+			t.Fatalf("compare request target = %s", req.URL)
+		}
+		authorization := req.Header.Get("Authorization")
+		authorizations = append(authorizations, authorization)
+		status := http.StatusUnauthorized
+		body := `{"message":"bad credentials"}`
+		if authorization == "token client-token" {
+			status = http.StatusOK
+			body = `{"status":"ahead","files":[],"commits":[]}`
+		}
+		return &http.Response{
+			StatusCode: status,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    req,
+		}, nil
+	})
+	defer func() { http.DefaultTransport = oldTransport }()
+	t.Setenv("GITHUB_TOKEN", "compare-server-token")
+	t.Setenv("GITHUB2_TOKEN", "")
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/api/compare/:provider/:owner/:repo", CompareHandler)
+	req := httptest.NewRequest(http.MethodGet, "/api/compare/gh/owner/repo?base=main&head=feature", nil)
+	req.Header.Set("Authorization", "token client-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"ahead"`) {
+		t.Fatalf("response = %d %q", w.Code, w.Body.String())
+	}
+	if len(authorizations) != 2 || authorizations[0] != "token compare-server-token" || authorizations[1] != "token client-token" {
+		t.Fatalf("authorizations used = %v", authorizations)
+	}
+}
+
 func TestGitHubAPIProxyHandlerServesCacheWhenRateLimited(t *testing.T) {
 	oldTransport := http.DefaultTransport
 	requests := 0

@@ -29,9 +29,11 @@ import (
 
 	"github.com/livrasand/gitGost/internal/database"
 	"github.com/livrasand/gitGost/internal/git"
+	giteaconf "github.com/livrasand/gitGost/internal/gitea"
 	"github.com/livrasand/gitGost/internal/github"
 	"github.com/livrasand/gitGost/internal/provider"
 	cbprovider "github.com/livrasand/gitGost/internal/provider/codeberg"
+	gtprovider "github.com/livrasand/gitGost/internal/provider/gitea"
 	ghprovider "github.com/livrasand/gitGost/internal/provider/github"
 	glprovider "github.com/livrasand/gitGost/internal/provider/gitlab"
 	"github.com/livrasand/gitGost/internal/tokenpool"
@@ -61,6 +63,13 @@ func doGitHubWithTokenRotation(client *http.Client, buildRequest func(string) (*
 		if err != nil {
 			return nil, err
 		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			if fallbackToken == "" || (token == fallbackToken && attempt == len(tokens)-1) {
+				return resp, nil
+			}
+			resp.Body.Close()
+			continue
+		}
 		if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
 			return resp, nil
 		}
@@ -69,7 +78,31 @@ func doGitHubWithTokenRotation(client *http.Client, buildRequest func(string) (*
 		resp.Body.Close()
 	}
 
+	if fallbackToken != "" {
+		for _, token := range tokens {
+			if token == fallbackToken {
+				return resp, nil
+			}
+		}
+		req, err := buildRequest(fallbackToken)
+		if err != nil {
+			return nil, err
+		}
+		return client.Do(req)
+	}
+
 	return resp, nil
+}
+
+func clientGitHubToken(c *gin.Context) string {
+	auth := strings.TrimSpace(c.GetHeader("Authorization"))
+	if len(auth) >= len("token ") && strings.EqualFold(auth[:len("token ")], "token ") {
+		return strings.TrimSpace(auth[len("token "):])
+	}
+	if len(auth) >= len("Bearer ") && strings.EqualFold(auth[:len("Bearer ")], "Bearer ") {
+		return strings.TrimSpace(auth[len("Bearer "):])
+	}
+	return ""
 }
 
 const (
@@ -292,6 +325,9 @@ func providerFromPath(path string) provider.Provider {
 	if strings.HasPrefix(path, "/v1/cb/") {
 		return cbprovider.New()
 	}
+	if strings.HasPrefix(path, "/v1/gt/") {
+		return gtprovider.New()
+	}
 	return ghprovider.New()
 }
 
@@ -299,7 +335,7 @@ func providerSlugFromPath(path string) string {
 	segments := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(segments) >= 2 {
 		switch segments[1] {
-		case "gh", "gl", "cb":
+		case "gh", "gl", "cb", "gt":
 			return segments[1]
 		}
 	}
@@ -710,6 +746,8 @@ func ReceivePackHandler(c *gin.Context) {
 			provShort = "gl"
 		} else if strings.HasPrefix(c.Request.URL.Path, "/v1/cb/") {
 			provShort = "cb"
+		} else if strings.HasPrefix(c.Request.URL.Path, "/v1/gt/") {
+			provShort = "gt"
 		}
 		switch provShort {
 		case "gl":
@@ -718,6 +756,10 @@ func ReceivePackHandler(c *gin.Context) {
 			}
 		case "cb":
 			if num := cbprovider.ExtractPRNumber(prURL); num > 0 {
+				trackPR(outPRHash, owner, repo, num, prURL, provShort)
+			}
+		case "gt":
+			if num := gtprovider.ParsePRNumber(prURL); num > 0 {
 				trackPR(outPRHash, owner, repo, num, prURL, provShort)
 			}
 		default:
@@ -821,7 +863,10 @@ func SetBuildInfo(hash, built, repo string) {
 }
 
 func ConfigHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{})
+	c.JSON(http.StatusOK, gin.H{
+		"gitea_url":  giteaconf.BaseURL(),
+		"gitea_host": giteaconf.Host(),
+	})
 }
 
 var (
@@ -959,6 +1004,8 @@ func providerFromName(name string) provider.Provider {
 		return glprovider.New()
 	case "cb":
 		return cbprovider.New()
+	case "gt":
+		return gtprovider.New()
 	default:
 		return ghprovider.New()
 	}
@@ -1299,6 +1346,8 @@ func RollbackBurstHandler(c *gin.Context) {
 				closeErr = glprovider.New().CloseMRByURL(u)
 			case strings.Contains(u, "codeberg.org"):
 				closeErr = cbprovider.New().CloseMRByURL(u)
+			case strings.Contains(u, giteaconf.Host()+"/"):
+				closeErr = gtprovider.New().CloseMRByURL(u)
 			default:
 				closeErr = github.ClosePRByURL(u)
 			}
@@ -1634,7 +1683,49 @@ func CreateReactionHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusNotImplemented, gin.H{"error": "reactions are only supported for GitHub, GitLab and Codeberg"})
+	if provider == "gt" {
+		token := giteaconf.Token()
+		if token == "" {
+			token = c.GetHeader("Authorization")
+			token = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(token, "token "), "Bearer "))
+		}
+		if token == "" {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "GITEA_TOKEN not set"})
+			return
+		}
+
+		apiBase := giteaconf.APIBase()
+		var apiURL string
+		if req.CommentID > 0 {
+			apiURL = fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments/%d/reactions", apiBase, url.PathEscape(owner), url.PathEscape(repo), number, req.CommentID)
+		} else {
+			apiURL = fmt.Sprintf("%s/repos/%s/%s/issues/%d/reactions", apiBase, url.PathEscape(owner), url.PathEscape(repo), number)
+		}
+
+		payload, _ := json.Marshal(map[string]string{"content": content})
+		req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(payload))
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to build request"})
+			return
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Authorization", "token "+token)
+		req.Header.Set("Content-Type", "application/json")
+
+		client := newSafeHTTPClient(10 * time.Second)
+		resp, err := client.Do(req)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": "gitea unreachable"})
+			return
+		}
+		defer resp.Body.Close()
+
+		body, _ := io.ReadAll(resp.Body)
+		c.Data(resp.StatusCode, "application/json", body)
+		return
+	}
+
+	c.JSON(http.StatusNotImplemented, gin.H{"error": "reactions are only supported for GitHub, GitLab, Codeberg and Gitea"})
 }
 
 func GitLabIssueNotesProxyHandler(c *gin.Context) {
@@ -1970,7 +2061,7 @@ func CompareHandler(c *gin.Context) {
 				r.Header.Set("Authorization", "token "+token)
 			}
 			return r, nil
-		}, "")
+		}, clientGitHubToken(c))
 		if err != nil {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "github unreachable"})
 			return
@@ -2022,6 +2113,27 @@ func CompareHandler(c *gin.Context) {
 		body, _ := io.ReadAll(resp.Body)
 		c.Data(resp.StatusCode, "application/json", body)
 
+	case "gt":
+		target := fmt.Sprintf("%s/repos/%s/%s/compare/%s...%s",
+			giteaconf.APIBase(), url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(base), url.PathEscape(head))
+		req, err := http.NewRequestWithContext(c.Request.Context(), "GET", target, nil)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid request"})
+			return
+		}
+		req.Header.Set("Accept", "application/json")
+		if token := giteaconf.Token(); token != "" {
+			req.Header.Set("Authorization", "token "+token)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": "gitea unreachable"})
+			return
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		c.Data(resp.StatusCode, "application/json", body)
+
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported provider"})
 	}
@@ -2065,7 +2177,7 @@ func GitHubDiscussionsProxyHandler(c *gin.Context) {
 			req.Header.Set("Authorization", "bearer "+token)
 		}
 		return req, nil
-	}, "")
+	}, clientGitHubToken(c))
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "github unreachable"})
 		return
@@ -2074,7 +2186,7 @@ func GitHubDiscussionsProxyHandler(c *gin.Context) {
 
 	body, _ := io.ReadAll(resp.Body)
 
-	if resp.StatusCode == 403 {
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 		c.JSON(http.StatusTooManyRequests, gin.H{
 			"error":   "rate_limited",
 			"message": "GitHub API rate limit reached for this server.",
@@ -2172,20 +2284,18 @@ func GitHubDiscussionDetailProxyHandler(c *gin.Context) {
 		return
 	}
 
-	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewBuffer(jsonBody))
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "proxy error"})
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	ghToken := tokenpool.NextGitHubToken()
-	if ghToken != "" {
-		req.Header.Set("Authorization", "bearer "+ghToken)
-	}
-
 	client := newSafeHTTPClient(15 * time.Second)
-	resp, err := client.Do(req)
+	resp, err := doGitHubWithTokenRotation(client, func(token string) (*http.Request, error) {
+		req, requestErr := http.NewRequestWithContext(c.Request.Context(), "POST", "https://api.github.com/graphql", bytes.NewReader(jsonBody))
+		if requestErr != nil {
+			return nil, requestErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "bearer "+token)
+		}
+		return req, nil
+	}, clientGitHubToken(c))
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "github unreachable"})
 		return
@@ -2194,7 +2304,7 @@ func GitHubDiscussionDetailProxyHandler(c *gin.Context) {
 
 	body, _ := io.ReadAll(resp.Body)
 
-	if resp.StatusCode == 403 {
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 		c.JSON(http.StatusTooManyRequests, gin.H{
 			"error":   "rate_limited",
 			"message": "GitHub API rate limit reached for this server.",
@@ -3113,6 +3223,8 @@ func serveAnonymousFriendlyBadge(c *gin.Context) {
 			owner, repoName := parts[0], parts[1]
 			if c.Query("provider") == "gl" {
 				verified = glprovider.New().IsRepoVerified(owner, repoName)
+			} else if c.Query("provider") == "gt" {
+				verified = gtprovider.New().IsRepoVerified(owner, repoName)
 			} else {
 				verified = github.IsRepoVerified(owner, repoName)
 			}
@@ -3529,15 +3641,15 @@ func BinaryHandler(c *gin.Context) {
 	io.Copy(c.Writer, f)
 }
 
-func CodebergProxyHandler(c *gin.Context) {
+func forgejoProxyHandler(c *gin.Context, name, baseURL, tokenEnv, prefix string) {
 	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 		c.AbortWithStatusJSON(http.StatusMethodNotAllowed, gin.H{"error": "only GET/HEAD allowed"})
 		return
 	}
 
-	path := strings.TrimPrefix(c.Request.URL.Path, "/api/cb-proxy/")
+	path := strings.TrimPrefix(c.Request.URL.Path, prefix)
 	if path == "" || strings.Contains(path, "..") {
-		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid Codeberg API path"})
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid " + name + " API path"})
 		return
 	}
 
@@ -3548,7 +3660,7 @@ func CodebergProxyHandler(c *gin.Context) {
 		return
 	}
 
-	target := "https://codeberg.org/" + path
+	target := strings.TrimRight(baseURL, "/") + "/" + path
 	if c.Request.URL.RawQuery != "" {
 		target += "?" + c.Request.URL.RawQuery
 	}
@@ -3560,7 +3672,7 @@ func CodebergProxyHandler(c *gin.Context) {
 	}
 
 	if allowedAPIPath {
-		if token := os.Getenv("CODEBERG_TOKEN"); token != "" {
+		if token := strings.TrimSpace(os.Getenv(tokenEnv)); token != "" {
 			req.Header.Set("Authorization", "token "+token)
 		} else if auth := c.GetHeader("Authorization"); auth != "" {
 			req.Header.Set("Authorization", auth)
@@ -3578,8 +3690,8 @@ func CodebergProxyHandler(c *gin.Context) {
 		resp, err = client.Do(req)
 	}
 	if err != nil {
-		utils.Log("Codeberg proxy error: %v", err)
-		c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "failed to reach Codeberg"})
+		utils.Log("%s proxy error: %v", name, err)
+		c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "failed to reach " + name})
 		return
 	}
 	if allowedAPIPath && resp.StatusCode == http.StatusForbidden && req.Header.Get("Authorization") != "" {
@@ -3609,8 +3721,16 @@ func CodebergProxyHandler(c *gin.Context) {
 	}
 	c.Writer.WriteHeader(resp.StatusCode)
 	if _, err := io.Copy(c.Writer, resp.Body); err != nil {
-		utils.Log("Codeberg proxy copy error: %v", err)
+		utils.Log("%s proxy copy error: %v", name, err)
 	}
+}
+
+func CodebergProxyHandler(c *gin.Context) {
+	forgejoProxyHandler(c, "Codeberg", "https://codeberg.org", "CODEBERG_TOKEN", "/api/cb-proxy/")
+}
+
+func GiteaProxyHandler(c *gin.Context) {
+	forgejoProxyHandler(c, "Gitea", giteaconf.BaseURL(), giteaconf.TokenEnvVar, "/api/gt-proxy/")
 }
 
 func GitLabProxyHandler(c *gin.Context) {
@@ -3921,6 +4041,7 @@ func SearchHandler(c *gin.Context) {
 		glQuery = topicParam
 		cbQuery = topicParam
 	}
+	gtQuery := cbQuery
 
 	if provider == "gh" || provider == "all" || provider == "" {
 		ghResults := searchGitHub(ghQuery)
@@ -3935,6 +4056,11 @@ func SearchHandler(c *gin.Context) {
 	if provider == "cb" || provider == "all" || provider == "" {
 		cbResults := searchCodeberg(cbQuery, topicParam)
 		results = append(results, cbResults...)
+	}
+
+	if provider == "gt" || provider == "all" || provider == "" {
+		gtResults := searchGitea(gtQuery, topicParam)
+		results = append(results, gtResults...)
 	}
 
 	sort.Slice(results, func(i, j int) bool {
@@ -4012,7 +4138,7 @@ func searchGitHub(query string) []gin.H {
 	return results
 }
 
-func searchCodeberg(query, topic string) []gin.H {
+func searchForgejo(query, topic, apiBase, tokenEnv, providerName, urlPrefix string) []gin.H {
 	results := []gin.H{}
 
 	q := query
@@ -4029,25 +4155,25 @@ func searchCodeberg(query, topic string) []gin.H {
 		params.Set("topic", "true")
 	}
 
-	apiURL := "https://codeberg.org/api/v1/repos/search?" + params.Encode()
+	apiURL := strings.TrimRight(apiBase, "/") + "/repos/search?" + params.Encode()
 
 	client := newSafeHTTPClient(10 * time.Second)
 	req, err := http.NewRequest("GET", apiURL, nil)
 	if err != nil {
 		return results
 	}
-	if token := os.Getenv("CODEBERG_TOKEN"); token != "" {
+	if token := os.Getenv(tokenEnv); token != "" {
 		req.Header.Set("Authorization", "token "+token)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		utils.Log("Codeberg search error: %v", err)
+		utils.Log("%s search error: %v", providerName, err)
 		return results
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		utils.Log("Codeberg search returned status: %d", resp.StatusCode)
+		utils.Log("%s search returned status: %d", providerName, resp.StatusCode)
 		return results
 	}
 
@@ -4066,7 +4192,7 @@ func searchCodeberg(query, topic string) []gin.H {
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		utils.Log("Codeberg search decode error: %v", err)
+		utils.Log("%s search decode error: %v", providerName, err)
 		return results
 	}
 
@@ -4079,7 +4205,7 @@ func searchCodeberg(query, topic string) []gin.H {
 			}
 		}
 		results = append(results, gin.H{
-			"provider":    "codeberg",
+			"provider":    providerName,
 			"name":        item.Name,
 			"full_name":   item.FullName,
 			"owner":       owner,
@@ -4087,11 +4213,19 @@ func searchCodeberg(query, topic string) []gin.H {
 			"stars":       item.Stars,
 			"forks":       item.Forks,
 			"language":    item.Language,
-			"url":         fmt.Sprintf("/cb/%s/%s", owner, item.Name),
+			"url":         fmt.Sprintf("%s/%s/%s", urlPrefix, owner, item.Name),
 		})
 	}
 
 	return results
+}
+
+func searchCodeberg(query, topic string) []gin.H {
+	return searchForgejo(query, topic, "https://codeberg.org/api/v1", "CODEBERG_TOKEN", "codeberg", "/cb")
+}
+
+func searchGitea(query, topic string) []gin.H {
+	return searchForgejo(query, topic, giteaconf.APIBase(), giteaconf.TokenEnvVar, "gitea", "/gt")
 }
 
 type gitLabLangCacheEntry struct {
@@ -4258,6 +4392,7 @@ func UsersSearchHandler(c *gin.Context) {
 	ghChan := make(chan searchResult, 1)
 	glChan := make(chan searchResult, 1)
 	cbChan := make(chan searchResult, 1)
+	gtChan := make(chan searchResult, 1)
 
 	if provider == "gh" || provider == "all" || provider == "" {
 		wg.Add(1)
@@ -4289,6 +4424,16 @@ func UsersSearchHandler(c *gin.Context) {
 		cbChan <- searchResult{results: []gin.H{}}
 	}
 
+	if provider == "gt" || provider == "all" || provider == "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			gtChan <- searchResult{results: searchGiteaUsers(query, clientToken)}
+		}()
+	} else {
+		gtChan <- searchResult{results: []gin.H{}}
+	}
+
 	done := make(chan struct{})
 	go func() {
 		wg.Wait()
@@ -4303,11 +4448,13 @@ func UsersSearchHandler(c *gin.Context) {
 	close(ghChan)
 	close(glChan)
 	close(cbChan)
+	close(gtChan)
 
 	results := []gin.H{}
 	results = append(results, (<-ghChan).results...)
 	results = append(results, (<-glChan).results...)
 	results = append(results, (<-cbChan).results...)
+	results = append(results, (<-gtChan).results...)
 
 	c.JSON(http.StatusOK, gin.H{
 		"query":   query,
@@ -4540,17 +4687,17 @@ func searchGitLabUsers(query, clientToken string) []gin.H {
 	return results
 }
 
-func searchCodebergUsers(query, clientToken string) []gin.H {
+func searchForgejoUsers(query, clientToken, apiBase, tokenEnv, providerName string) []gin.H {
 	results := []gin.H{}
 
 	params := url.Values{}
 	params.Set("q", query)
 	params.Set("limit", "100")
-	apiURL := "https://codeberg.org/api/v1/users/search?" + params.Encode()
+	apiURL := strings.TrimRight(apiBase, "/") + "/users/search?" + params.Encode()
 
 	client := newSafeHTTPClient(45 * time.Second)
 
-	token := os.Getenv("CODEBERG_TOKEN")
+	token := os.Getenv(tokenEnv)
 	if token == "" {
 		token = clientToken
 	}
@@ -4577,14 +4724,14 @@ func searchCodebergUsers(query, clientToken string) []gin.H {
 
 			if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
 				resp.Body.Close()
-				utils.Log("Codeberg users search decode error: %v", err)
+				utils.Log("%s users search decode error: %v", providerName, err)
 				return results
 			}
 			resp.Body.Close()
 
 			for _, item := range data.Data {
 				results = append(results, gin.H{
-					"provider":   "codeberg",
+					"provider":   providerName,
 					"username":   item.Login,
 					"name":       item.FullName,
 					"avatar_url": item.Avatar,
@@ -4597,14 +4744,22 @@ func searchCodebergUsers(query, clientToken string) []gin.H {
 			resp.Body.Close()
 		}
 		if err != nil {
-			utils.Log("Codeberg users search error: %v", err)
+			utils.Log("%s users search error: %v", providerName, err)
 		} else {
-			utils.Log("Codeberg users search returned status: %d", resp.StatusCode)
+			utils.Log("%s users search returned status: %d", providerName, resp.StatusCode)
 		}
 		token = ""
 	}
 
 	return results
+}
+
+func searchCodebergUsers(query, clientToken string) []gin.H {
+	return searchForgejoUsers(query, clientToken, "https://codeberg.org/api/v1", "CODEBERG_TOKEN", "codeberg")
+}
+
+func searchGiteaUsers(query, clientToken string) []gin.H {
+	return searchForgejoUsers(query, clientToken, giteaconf.APIBase(), giteaconf.TokenEnvVar, "gitea")
 }
 
 var (
@@ -4721,6 +4876,11 @@ func UserProfileHandler(c *gin.Context) {
 		result = codebergUserProfile(username, clientToken)
 		if result.profile == nil && !result.notFound {
 			result = codebergOrgProfile(username, clientToken)
+		}
+	case "gt":
+		result = giteaUserProfile(username, clientToken)
+		if result.profile == nil && !result.notFound {
+			result = giteaOrgProfile(username, clientToken)
 		}
 	default:
 		result = gitHubUserProfile(username, clientToken)
@@ -4887,14 +5047,18 @@ func UserStarredHandler(c *gin.Context) {
 	}
 	clientToken := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(c.GetHeader("Authorization"), "token "), "Bearer "))
 
-	if provider == "cb" {
-		token := os.Getenv("CODEBERG_TOKEN")
+	if provider == "cb" || provider == "gt" {
+		api := codebergAPI()
+		if provider == "gt" {
+			api = giteaAPI()
+		}
+		token := os.Getenv(api.tokenEnv)
 		if token == "" {
 			token = clientToken
 		}
 		starred := []json.RawMessage{}
 		for page := 1; page <= 10; page++ {
-			body, status, _ := codebergAPIGet(fmt.Sprintf("/api/v1/users/%s/starred?limit=50&page=%d", url.PathEscape(username), page), token)
+			body, status, _ := forgejoAPIGet(api, fmt.Sprintf("/users/%s/starred?limit=50&page=%d", url.PathEscape(username), page), token)
 			if status != http.StatusOK || len(body) == 0 {
 				break
 			}
@@ -4966,12 +5130,16 @@ func UserOrgsHandler(c *gin.Context) {
 	clientToken := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(c.GetHeader("Authorization"), "token "), "Bearer "))
 	orgs := []gin.H{}
 
-	if provider == "cb" {
-		token := os.Getenv("CODEBERG_TOKEN")
+	if provider == "cb" || provider == "gt" {
+		api := codebergAPI()
+		if provider == "gt" {
+			api = giteaAPI()
+		}
+		token := os.Getenv(api.tokenEnv)
 		if token == "" {
 			token = clientToken
 		}
-		body, status, _ := codebergAPIGet("/api/v1/users/"+url.PathEscape(username)+"/orgs?limit=50", token)
+		body, status, _ := forgejoAPIGet(api, "/users/"+url.PathEscape(username)+"/orgs?limit=50", token)
 		if status == http.StatusOK {
 			var items []struct {
 				Username string `json:"username"`
@@ -5365,10 +5533,38 @@ func gitLabUserCount(userID int, kind, clientToken string) int {
 	return 0
 }
 
-func codebergAPIGet(apiPath, token string) ([]byte, int, int) {
+type forgejoAPI struct {
+	name        string
+	baseURL     string
+	apiBase     string
+	tokenEnv    string
+	membersPath string
+}
+
+func codebergAPI() forgejoAPI {
+	return forgejoAPI{
+		name:        "codeberg",
+		baseURL:     "https://codeberg.org",
+		apiBase:     "https://codeberg.org/api/v1",
+		tokenEnv:    "CODEBERG_TOKEN",
+		membersPath: "/public_members",
+	}
+}
+
+func giteaAPI() forgejoAPI {
+	return forgejoAPI{
+		name:        "gitea",
+		baseURL:     giteaconf.BaseURL(),
+		apiBase:     giteaconf.APIBase(),
+		tokenEnv:    giteaconf.TokenEnvVar,
+		membersPath: "/members",
+	}
+}
+
+func forgejoAPIGet(api forgejoAPI, apiPath, token string) ([]byte, int, int) {
 	client := newSafeHTTPClient(10 * time.Second)
 	for attempt := 0; attempt < 2; attempt++ {
-		req, err := http.NewRequest("GET", "https://codeberg.org"+apiPath, nil)
+		req, err := http.NewRequest("GET", strings.TrimRight(api.apiBase, "/")+apiPath, nil)
 		if err != nil {
 			return nil, 0, 0
 		}
@@ -5398,12 +5594,12 @@ func codebergAPIGet(apiPath, token string) ([]byte, int, int) {
 	return nil, 0, 0
 }
 
-func codebergUserProfile(username, clientToken string) profileResult {
-	apiURL := fmt.Sprintf("https://codeberg.org/api/v1/users/%s", url.PathEscape(username))
+func forgejoUserProfile(api forgejoAPI, username, clientToken string) profileResult {
+	apiURL := fmt.Sprintf("%s/users/%s", strings.TrimRight(api.apiBase, "/"), url.PathEscape(username))
 
 	client := newSafeHTTPClient(10 * time.Second)
 
-	token := os.Getenv("CODEBERG_TOKEN")
+	token := os.Getenv(api.tokenEnv)
 	if token == "" {
 		token = clientToken
 	}
@@ -5438,7 +5634,7 @@ func codebergUserProfile(username, clientToken string) profileResult {
 			}
 
 			if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
-				utils.Log("Codeberg user profile decode error: %v", err)
+				utils.Log("%s user profile decode error: %v", api.name, err)
 				return profileResult{profile: nil, notFound: false}
 			}
 
@@ -5447,22 +5643,22 @@ func codebergUserProfile(username, clientToken string) profileResult {
 			}
 
 			if d.Type == "organization" {
-				return codebergOrgProfile(d.Login, clientToken)
+				return forgejoOrgProfile(api, d.Login, clientToken)
 			}
-			if _, status, _ := codebergAPIGet("/api/v1/orgs/"+url.PathEscape(d.Login), authToken); status == http.StatusOK {
-				return codebergOrgProfile(d.Login, clientToken)
+			if _, status, _ := forgejoAPIGet(api, "/orgs/"+url.PathEscape(d.Login), authToken); status == http.StatusOK {
+				return forgejoOrgProfile(api, d.Login, clientToken)
 			}
 
 			reposTotal, packagesTotal := 0, 0
 			if d.Login != "" {
 				esc := url.PathEscape(d.Login)
-				_, _, reposTotal = codebergAPIGet("/api/v1/users/"+esc+"/repos?limit=1", authToken)
-				_, _, packagesTotal = codebergAPIGet("/api/v1/packages/"+esc+"?limit=1", authToken)
+				_, _, reposTotal = forgejoAPIGet(api, "/users/"+esc+"/repos?limit=1", authToken)
+				_, _, packagesTotal = forgejoAPIGet(api, "/packages/"+esc+"?limit=1", authToken)
 			}
 
 			return profileResult{
 				profile: gin.H{
-					"provider":     "codeberg",
+					"provider":     api.name,
 					"username":     d.Login,
 					"name":         d.FullName,
 					"avatar_url":   d.Avatar,
@@ -5487,9 +5683,9 @@ func codebergUserProfile(username, clientToken string) profileResult {
 			resp.Body.Close()
 		}
 		if err != nil {
-			utils.Log("Codeberg user profile error: %v", err)
+			utils.Log("%s user profile error: %v", api.name, err)
 		} else {
-			utils.Log("Codeberg user profile returned status: %d", resp.StatusCode)
+			utils.Log("%s user profile returned status: %d", api.name, resp.StatusCode)
 		}
 		token = ""
 	}
@@ -5498,12 +5694,12 @@ func codebergUserProfile(username, clientToken string) profileResult {
 	return profileResult{profile: nil, notFound: notFound}
 }
 
-func codebergOrgProfile(username, clientToken string) profileResult {
-	apiURL := fmt.Sprintf("https://codeberg.org/api/v1/orgs/%s", url.PathEscape(username))
+func forgejoOrgProfile(api forgejoAPI, username, clientToken string) profileResult {
+	apiURL := fmt.Sprintf("%s/orgs/%s", strings.TrimRight(api.apiBase, "/"), url.PathEscape(username))
 
 	client := newSafeHTTPClient(10 * time.Second)
 
-	token := os.Getenv("CODEBERG_TOKEN")
+	token := os.Getenv(api.tokenEnv)
 	if token == "" {
 		token = clientToken
 	}
@@ -5535,7 +5731,7 @@ func codebergOrgProfile(username, clientToken string) profileResult {
 			}
 
 			if err := json.NewDecoder(resp.Body).Decode(&o); err != nil {
-				utils.Log("Codeberg org profile decode error: %v", err)
+				utils.Log("%s org profile decode error: %v", api.name, err)
 				return profileResult{profile: nil, notFound: false}
 			}
 
@@ -5543,9 +5739,9 @@ func codebergOrgProfile(username, clientToken string) profileResult {
 			var members []gin.H
 			if o.Username != "" {
 				esc := url.PathEscape(o.Username)
-				_, _, reposTotal = codebergAPIGet("/api/v1/orgs/"+esc+"/repos?limit=1", authToken)
-				_, _, packagesTotal = codebergAPIGet("/api/v1/packages/"+esc+"?limit=1", authToken)
-				body, status, _ := codebergAPIGet("/api/v1/orgs/"+esc+"/public_members?limit=50", authToken)
+				_, _, reposTotal = forgejoAPIGet(api, "/orgs/"+esc+"/repos?limit=1", authToken)
+				_, _, packagesTotal = forgejoAPIGet(api, "/packages/"+esc+"?limit=1", authToken)
+				body, status, _ := forgejoAPIGet(api, "/orgs/"+esc+api.membersPath+"?limit=50", authToken)
 				if status == http.StatusOK {
 					var users []struct {
 						Login  string `json:"login"`
@@ -5563,7 +5759,7 @@ func codebergOrgProfile(username, clientToken string) profileResult {
 
 			return profileResult{
 				profile: gin.H{
-					"provider":     "codeberg",
+					"provider":     api.name,
 					"username":     o.Username,
 					"name":         o.FullName,
 					"avatar_url":   o.Avatar,
@@ -5587,15 +5783,31 @@ func codebergOrgProfile(username, clientToken string) profileResult {
 			resp.Body.Close()
 		}
 		if err != nil {
-			utils.Log("Codeberg org profile error: %v", err)
+			utils.Log("%s org profile error: %v", api.name, err)
 		} else {
-			utils.Log("Codeberg org profile returned status: %d", resp.StatusCode)
+			utils.Log("%s org profile returned status: %d", api.name, resp.StatusCode)
 		}
 		token = ""
 	}
 
 	notFound := lastStatusCode == http.StatusNotFound
 	return profileResult{profile: nil, notFound: notFound}
+}
+
+func codebergUserProfile(username, clientToken string) profileResult {
+	return forgejoUserProfile(codebergAPI(), username, clientToken)
+}
+
+func codebergOrgProfile(username, clientToken string) profileResult {
+	return forgejoOrgProfile(codebergAPI(), username, clientToken)
+}
+
+func giteaUserProfile(username, clientToken string) profileResult {
+	return forgejoUserProfile(giteaAPI(), username, clientToken)
+}
+
+func giteaOrgProfile(username, clientToken string) profileResult {
+	return forgejoOrgProfile(giteaAPI(), username, clientToken)
 }
 
 func UserReadmeHandler(c *gin.Context) {
@@ -5623,6 +5835,13 @@ func UserReadmeHandler(c *gin.Context) {
 		basePrefixes = []string{
 			fmt.Sprintf("https://codeberg.org/%s/.profile/raw/branch/", url.PathEscape(username)),
 			fmt.Sprintf("https://codeberg.org/%s/%s/raw/branch/", url.PathEscape(username), url.PathEscape(username)),
+		}
+	case "gt":
+		base := strings.TrimRight(giteaconf.BaseURL(), "/")
+		refs = []string{"main", "master"}
+		basePrefixes = []string{
+			fmt.Sprintf("%s/%s/.profile/raw/branch/", base, url.PathEscape(username)),
+			fmt.Sprintf("%s/%s/%s/raw/branch/", base, url.PathEscape(username), url.PathEscape(username)),
 		}
 	default:
 		refs = []string{"HEAD", "master", "main"}
@@ -5696,6 +5915,8 @@ func UserReposHandler(c *gin.Context) {
 		rr.repos = gitLabUserRepos(username, userType, clientToken)
 	case "cb":
 		rr.repos = codebergUserRepos(username, userType, clientToken)
+	case "gt":
+		rr.repos = giteaUserRepos(username, userType, clientToken)
 	default:
 		rr = gitHubUserRepos(username, clientToken)
 	}
@@ -5902,17 +6123,18 @@ func gitLabUserID(username, clientToken string) int {
 	return data[0].ID
 }
 
-func codebergUserRepos(username, userType, clientToken string) []gin.H {
+func forgejoUserRepos(api forgejoAPI, username, userType, clientToken string) []gin.H {
+	apiBase := strings.TrimRight(api.apiBase, "/")
 	apiURL := ""
 	if userType == "org" {
-		apiURL = fmt.Sprintf("https://codeberg.org/api/v1/orgs/%s/repos?limit=30&sort=updated", url.PathEscape(username))
+		apiURL = fmt.Sprintf("%s/orgs/%s/repos?limit=30&sort=updated", apiBase, url.PathEscape(username))
 	} else {
-		apiURL = fmt.Sprintf("https://codeberg.org/api/v1/users/%s/repos?limit=30&sort=updated", url.PathEscape(username))
+		apiURL = fmt.Sprintf("%s/users/%s/repos?limit=30&sort=updated", apiBase, url.PathEscape(username))
 	}
 
 	client := newSafeHTTPClient(10 * time.Second)
 
-	token := os.Getenv("CODEBERG_TOKEN")
+	token := os.Getenv(api.tokenEnv)
 	if token == "" {
 		token = clientToken
 	}
@@ -5935,23 +6157,23 @@ func codebergUserRepos(username, userType, clientToken string) []gin.H {
 		resp, err = doReq(apiURL, token)
 	}
 	if err != nil {
-		utils.Log("Codeberg user repos error: %v", err)
+		utils.Log("%s user repos error: %v", api.name, err)
 		return nil
 	}
 
 	if resp.StatusCode != http.StatusOK && userType != "org" {
 		resp.Body.Close()
-		apiURL = fmt.Sprintf("https://codeberg.org/api/v1/orgs/%s/repos?limit=30&sort=updated", url.PathEscape(username))
+		apiURL = fmt.Sprintf("%s/orgs/%s/repos?limit=30&sort=updated", apiBase, url.PathEscape(username))
 		resp, err = doReq(apiURL, token)
 		if err != nil {
-			utils.Log("Codeberg org repos error: %v", err)
+			utils.Log("%s org repos error: %v", api.name, err)
 			return nil
 		}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		utils.Log("Codeberg user repos returned status: %d", resp.StatusCode)
+		utils.Log("%s user repos returned status: %d", api.name, resp.StatusCode)
 		return nil
 	}
 
@@ -5968,14 +6190,14 @@ func codebergUserRepos(username, userType, clientToken string) []gin.H {
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
-		utils.Log("Codeberg user repos decode error: %v", err)
+		utils.Log("%s user repos decode error: %v", api.name, err)
 		return nil
 	}
 
 	repos := make([]gin.H, 0, len(d))
 	for _, r := range d {
 		repos = append(repos, gin.H{
-			"provider":    "codeberg",
+			"provider":    api.name,
 			"full_name":   r.FullName,
 			"name":        r.Name,
 			"description": r.Description,
@@ -5988,6 +6210,14 @@ func codebergUserRepos(username, userType, clientToken string) []gin.H {
 		})
 	}
 	return repos
+}
+
+func codebergUserRepos(username, userType, clientToken string) []gin.H {
+	return forgejoUserRepos(codebergAPI(), username, userType, clientToken)
+}
+
+func giteaUserRepos(username, userType, clientToken string) []gin.H {
+	return forgejoUserRepos(giteaAPI(), username, userType, clientToken)
 }
 
 func TrendingHandler(c *gin.Context) {
@@ -6019,11 +6249,14 @@ func TrendingHandler(c *gin.Context) {
 		results = getTrendingGitLab(sort, perPage, page)
 	case "cb":
 		results = getTrendingCodeberg(sort, perPage, page)
+	case "gt":
+		results = getTrendingGitea(sort, perPage, page)
 	case "all":
 		results = append(getTrendingGitHub(sort, perPage, page), getTrendingGitLab(sort, perPage, page)...)
 		results = append(results, getTrendingCodeberg(sort, perPage, page)...)
+		results = append(results, getTrendingGitea(sort, perPage, page)...)
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid provider, use 'gh', 'gl', 'cb' or 'all'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid provider, use 'gh', 'gl', 'cb', 'gt' or 'all'"})
 		return
 	}
 
@@ -6219,7 +6452,7 @@ func getTrendingGitLab(sort string, perPage, page int) []gin.H {
 	return results
 }
 
-func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
+func getTrendingForgejo(sort string, perPage, page int, apiBase, tokenEnv, providerName, urlPrefix string) []gin.H {
 	results := []gin.H{}
 
 	params := url.Values{}
@@ -6239,25 +6472,25 @@ func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
 		params.Set("order", "desc")
 	}
 
-	apiURL := "https://codeberg.org/api/v1/repos/search?" + params.Encode()
+	apiURL := strings.TrimRight(apiBase, "/") + "/repos/search?" + params.Encode()
 
 	client := newSafeHTTPClient(10 * time.Second)
 	req, err := http.NewRequest("GET", apiURL, nil)
 	if err != nil {
 		return results
 	}
-	if token := os.Getenv("CODEBERG_TOKEN"); token != "" {
+	if token := os.Getenv(tokenEnv); token != "" {
 		req.Header.Set("Authorization", "token "+token)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		utils.Log("Codeberg trending error: %v", err)
+		utils.Log("%s trending error: %v", providerName, err)
 		return results
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		utils.Log("Codeberg trending returned status: %d", resp.StatusCode)
+		utils.Log("%s trending returned status: %d", providerName, resp.StatusCode)
 		return results
 	}
 
@@ -6278,7 +6511,7 @@ func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		utils.Log("Codeberg trending decode error: %v", err)
+		utils.Log("%s trending decode error: %v", providerName, err)
 		return results
 	}
 
@@ -6291,7 +6524,7 @@ func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
 			}
 		}
 		results = append(results, gin.H{
-			"provider":    "codeberg",
+			"provider":    providerName,
 			"name":        item.Name,
 			"full_name":   item.FullName,
 			"owner":       owner,
@@ -6301,11 +6534,19 @@ func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
 			"language":    item.Language,
 			"created_at":  item.CreatedAt,
 			"updated_at":  item.UpdatedAt,
-			"url":         fmt.Sprintf("/cb/%s/%s", owner, item.Name),
+			"url":         fmt.Sprintf("%s/%s/%s", urlPrefix, owner, item.Name),
 		})
 	}
 
 	return results
+}
+
+func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
+	return getTrendingForgejo(sort, perPage, page, "https://codeberg.org/api/v1", "CODEBERG_TOKEN", "codeberg", "/cb")
+}
+
+func getTrendingGitea(sort string, perPage, page int) []gin.H {
+	return getTrendingForgejo(sort, perPage, page, giteaconf.APIBase(), giteaconf.TokenEnvVar, "gitea", "/gt")
 }
 
 func GetIssueTemplatesHandler(c *gin.Context) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	giteaconf "github.com/livrasand/gitGost/internal/gitea"
 )
 
 var releaseAssetHosts = map[string][]string{
@@ -27,6 +28,9 @@ var releaseAssetHosts = map[string][]string{
 	},
 	"cb": {
 		"codeberg.org",
+	},
+	"gt": {
+		giteaconf.Host(),
 	},
 }
 
@@ -83,6 +87,10 @@ func resolveReleaseAssetHost(provider, host string) (string, bool) {
 		if strings.ToLower(host) == "codeberg.org" {
 			return "codeberg.org", true
 		}
+	case "gt":
+		if giteaHost := strings.ToLower(giteaconf.Host()); strings.ToLower(host) == giteaHost {
+			return giteaHost, true
+		}
 	}
 	return "", false
 }
@@ -118,6 +126,8 @@ func streamProxiedFile(c *gin.Context) {
 		provider = "gl"
 	case "codeberg":
 		provider = "cb"
+	case "gitea":
+		provider = "gt"
 	}
 	if _, ok := releaseAssetHosts[provider]; !ok {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "unsupported provider"})

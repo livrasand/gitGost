@@ -16,6 +16,8 @@ type Config struct {
 	GitHubToken       string
 	GitLabToken       string
 	CodebergToken     string
+	GiteaURL          string
+	GiteaToken        string
 	LogFormat         string
 	SupabaseURL       string
 	SupabaseKey       string
@@ -57,6 +59,8 @@ func Load() *Config {
 		GitHubToken:                getEnv("GITHUB_TOKEN", ""),
 		GitLabToken:                getEnv("GITLAB_TOKEN", ""),
 		CodebergToken:              getEnv("CODEBERG_TOKEN", ""),
+		GiteaURL:                   getEnv("GITEA_URL", ""),
+		GiteaToken:                 getEnv("GITEA_TOKEN", ""),
 		LogFormat:                  getEnv("LOG_FORMAT", "text"),
 		SupabaseURL:                getEnv("SUPABASE_URL", ""),
 		SupabaseKey:                getEnv("SUPABASE_KEY", ""),

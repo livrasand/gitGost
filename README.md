@@ -82,8 +82,8 @@ That’s it. No login, token, name, or email required — gitGost provides stron
   src="https://img.shields.io/badge/Codeberg-Available-brightgreen?logo=codeberg&logoColor=white"
   alt="Codeberg – Available"/>
 <img
-  src="https://img.shields.io/badge/Gitea-Coming%20Soon-lightgrey?logo=gitea&logoColor=white"
-  alt="Gitea – Coming Soon"/>
+  src="https://img.shields.io/badge/Gitea-Available-brightgreen?logo=gitea&logoColor=white"
+  alt="Gitea – Available"/>
 <img
   src="https://img.shields.io/badge/sourcehut-Coming%20Soon-lightgrey?logo=sourcehut&logoColor=white"
   alt="sourcehut – Coming Soon"/>
@@ -437,7 +437,7 @@ WSL2 has its own network stack separate from Windows, so anonymity is preserved 
 
 ## Disclaimer
 
-_gitGost does not host any content. All content on gitGost is from GitHub, GitLab, Codeberg and Espresso. GitHub is a trademark of GitHub, Inc. GitLab es a trademark of GitLab Inc. Codeberg is a trademark of Codeberg e.V. Espresso is a trademark of Espresso. Git is a trademark of the [Software Freedom Conservancy](http://sfconservancy.org/)._
+_gitGost does not host any content. All content on gitGost is from GitHub, GitLab, Codeberg, Gitea and Espresso. GitHub is a trademark of GitHub, Inc. GitLab es a trademark of GitLab Inc. Codeberg is a trademark of Codeberg e.V. Gitea is a trademark of the Gitea Authors. Espresso is a trademark of Espresso. Git is a trademark of the [Software Freedom Conservancy](http://sfconservancy.org/)._
 
 ### Political Neutrality and Legal Compliance
 

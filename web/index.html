@@ -1827,7 +1827,7 @@
                             color: var(--fg-muted);
                         "
                     >
-                        If useful, consider <a href="https://github.com/sponsors/livrasand" style="color:var(--accent);text-decoration:none;">donating</a> or you can also <a href="https://github.com/livrasand/gitGost" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">forking</a>. AI/LLM scraping prohibited. You may not use gitGost or any part of its infrastructure to scrape, crawl, extract, aggregate, index, monitor, reproduce, or otherwise collect content or metadata using artificial intelligence, large language models, bots, autonomous agents, crawlers, spiders, scrapers, automated browsers, scripts, or any other automated system. gitGost does not host any content. All content on gitGost is from GitHub, GitLab, Codeberg and Espresso. Git is a trademark of the <a href="http://sfconservancy.org/" style="color:var(--accent);text-decoration:none;">Software Freedom Conservancy</a>.
+                        If useful, consider <a href="https://github.com/sponsors/livrasand" style="color:var(--accent);text-decoration:none;">donating</a> or you can also <a href="https://github.com/livrasand/gitGost" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">forking</a>. AI/LLM scraping prohibited. You may not use gitGost or any part of its infrastructure to scrape, crawl, extract, aggregate, index, monitor, reproduce, or otherwise collect content or metadata using artificial intelligence, large language models, bots, autonomous agents, crawlers, spiders, scrapers, automated browsers, scripts, or any other automated system. gitGost does not host any content. All content on gitGost is from GitHub, GitLab, Codeberg, Gitea and Espresso. Git is a trademark of the <a href="http://sfconservancy.org/" style="color:var(--accent);text-decoration:none;">Software Freedom Conservancy</a>.
                     </p>
                 </div>
             </aside>
@@ -2050,7 +2050,17 @@
                             "
                             >/v1/cb/</code
                         >
-                        for <strong>Codeberg</strong>
+                        for <strong>Codeberg</strong> &nbsp;·&nbsp;
+                        <code
+                            style="
+                                color: #609926;
+                                background: var(--code-bg);
+                                padding: 0.1em 0.4em;
+                                border-radius: 0;
+                            "
+                            >/v1/gt/</code
+                        >
+                        for <strong>Gitea</strong>
                     </p>
                     <div class="terminal hide-scrollbar" id="terminal-push">
                         <div class="terminal-titlebar">
@@ -2097,6 +2107,16 @@
                                 "
                             >
                                 Codeberg
+                            </button>
+                            <button
+                                class="terminal-tab"
+                                data-push-provider="gt"
+                                style="
+                                    font-size: 0.8rem;
+                                    padding: 0.35rem 0.75rem;
+                                "
+                            >
+                                Gitea
                             </button>
                         </div>
                         <div class="terminal-body hide-scrollbar" id="push-body-gh">
@@ -2149,6 +2169,27 @@
                             >
                             <span class="prompt">$</span> git remote add gost
                             https://gitgost.livrasand.com/v1/cb/codeberg/community
+                            <span class="prompt">$</span> git checkout -b
+                            fix-typo <span class="prompt">$</span> git commit
+                            -am "fix: typo in documentation"
+                            <span class="prompt">$</span> git push gost
+                            fix-typo:main
+                            <span class="success">→</span> Anonymized commit +
+                            PR opened as @gitgost-anonymous
+                            <span class="success">→</span> PR Hash:
+                            <span class="hl">a3f8c1d2</span> ← save this to
+                            update the PR later
+                        </div>
+                        <div
+                            class="terminal-body hide-scrollbar"
+                            id="push-body-gt"
+                            style="display: none"
+                        >
+                            <span class="comment"
+                                ># Use /v1/gt/ for Gitea or Forgejo repos.</span
+                            >
+                            <span class="prompt">$</span> git remote add gost
+                            https://gitgost.livrasand.com/v1/gt/go-gitea/gitea
                             <span class="prompt">$</span> git checkout -b
                             fix-typo <span class="prompt">$</span> git commit
                             -am "fix: typo in documentation"
@@ -2541,6 +2582,7 @@
                             <option value="gh">GitHub</option>
                             <option value="gl">GitLab</option>
                             <option value="cb">Codeberg</option>
+                            <option value="gt">Gitea</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -2585,6 +2627,7 @@
                             <option value="gh">GitHub</option>
                             <option value="gl">GitLab</option>
                             <option value="cb">Codeberg</option>
+                            <option value="gt">Gitea</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -2629,6 +2672,7 @@
                             <option value="gh">GitHub</option>
                             <option value="gl">GitLab</option>
                             <option value="cb">Codeberg</option>
+                            <option value="gt">Gitea</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -2809,6 +2853,9 @@
 
             function codebergBadgeIcon() {
                 return `<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" style="display:block;fill:#2185D0;"><title>Codeberg</title><path d="M11.955.49A12 12 0 0 0 0 12.49a12 12 0 0 0 1.832 6.373L11.838 5.928a.187.14 0 0 1 .324 0l10.006 12.935A12 12 0 0 0 24 12.49a12 12 0 0 0-12-12 12 12 0 0 0-.045 0zm.375 6.467l4.416 16.553a12 12 0 0 0 5.137-4.213z"/></svg>`;
+            }
+            function giteaBadgeIcon() {
+                return `<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" style="display:block;fill:currentColor;"><title>Gitea</title><path d="M4.209 4.603c-.247 0-.525.02-.84.088-.333.07-1.28.283-2.054 1.027C-.403 7.25.035 9.685.089 10.052c.065.446.263 1.687 1.21 2.768 1.749 2.141 5.513 2.092 5.513 2.092s.462 1.103 1.168 2.119c.955 1.263 1.936 2.248 2.89 2.367 2.406 0 7.212-.004 7.212-.004s.458.004 1.08-.394c.535-.324 1.013-.893 1.013-.893s.492-.527 1.18-1.73c.21-.37.385-.729.538-1.068 0 0 2.107-4.471 2.107-8.823-.042-1.318-.367-1.55-.443-1.627-.156-.156-.366-.153-.366-.153s-4.475.252-6.792.306c-.508.011-1.012.023-1.512.027v4.474l-.634-.301c0-1.39-.004-4.17-.004-4.17-1.107.016-3.405-.084-3.405-.084s-5.399-.27-5.987-.324c-.187-.011-.401-.032-.648-.032zm.354 1.832h.111s.271 2.269.6 3.597C5.549 11.147 6.22 13 6.22 13s-.996-.119-1.641-.348c-.99-.324-1.409-.714-1.409-.714s-.73-.511-1.096-1.52C1.444 8.73 2.021 7.7 2.021 7.7s.32-.859 1.47-1.145c.395-.106.863-.12 1.072-.12zm8.33 2.554c.26.003.509.127.509.127l.868.422-.529 1.075a.686.686 0 0 0-.614.359.685.685 0 0 0 .072.756l-.939 1.924a.69.69 0 0 0-.66.527.687.687 0 0 0 .347.763.686.686 0 0 0 .867-.206.688.688 0 0 0-.069-.882l.916-1.874a.667.667 0 0 0 .237-.02.657.657 0 0 0 .271-.137 8.826 8.826 0 0 1 1.016.512.761.761 0 0 1 .286.282c.073.21-.073.569-.073.569-.087.29-.702 1.55-.702 1.55a.692.692 0 0 0-.676.477.681.681 0 1 0 1.157-.252c.073-.141.141-.282.214-.431.19-.397.515-1.16.515-1.16.035-.066.218-.394.103-.814-.095-.435-.48-.638-.48-.638-.467-.301-1.116-.58-1.116-.58s0-.156-.042-.27a.688.688 0 0 0-.148-.241l.516-1.062 2.89 1.401s.48.218.583.619c.073.282-.019.534-.069.657-.24.587-2.1 4.317-2.1 4.317s-.232.554-.748.588a1.065 1.065 0 0 1-.393-.045l-.202-.08-4.31-2.1s-.417-.218-.49-.596c-.083-.31.104-.691.104-.691l2.073-4.272s.183-.37.466-.497a.855.855 0 0 1 .35-.077z"/></svg>`;
             }
             function espressoBadgeIcon() {
                 return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="1em" height="1em" style="display:block;"><g transform="matrix(1.2,0,0,1.2,-48.671,-17.126)"><g><g transform="matrix(0.285869,0,0,0.285869,191.509,206.034)"><g transform="matrix(1,0,0,1,-798.467,-206.378)"><g transform="matrix(-1.976744,0,0,1.976744,1952.928,-156.736)"><path d="M 822.9 149.5 C 818.1 144.7 812.1 145.1 812.1 145.1 C 812.1 145.1 680 152.4 611.8 154 C 596.9 154.3 448.3 152.4 448.3 152.4 C 448.3 152.4 288.9 144.5 271.8 142.9 C 260.7 142.3 246.4 140.7 228 144.5 C 218.2 146.4 190.2 152.8 167.4 174.7 C 116.6 219.8 129.6 291.9 131.2 302.7 C 133.1 315.7 138.8 352.5 166.8 384.3 C 218.2 447.5 329.4 445.9 329.4 445.9 C 329.4 445.9 343.1 478.6 364 508.4 C 392.3 545.5 421.2 574.8 449.1 578.3 C 519.9 578.3 661.8 578.3 661.8 578.3 C 661.8 578.3 675.5 578.3 693.6 566.6 C 709.5 557.1 723.4 540.2 723.4 540.2 C 723.4 540.2 738 524.6 758.3 489.1 C 764.7 478.3 769.7 467.5 774.2 457.7 C 774.2 457.7 836.4 325.9 836.4 197.3 C 834.6 158.7 825.1 151.7 822.9 149.5 Z M 263.1 379.3 C 233.9 369.8 221.5 358.3 221.5 358.3 C 221.5 358.3 199.9 343.1 189.1 313.5 C 170.7 263.3 187.5 233.2 187.5 233.2 C 187.5 233.2 197 207.8 231 199.5 C 246.6 195.4 265.9 196 265.9 196 C 265.9 196 273.8 263 283.7 302 C 292 335 311.6 389.6 311.6 389.6 C 311.6 389.6 282.1 386 263.1 379.3 Z" style="fill: #f76f53;"></path></g><path d="M 540.04 -176.59 C 603.68 -138.15 675.18 -136.25 743.429 -124.61 C 835.239 -112.14 930.019 -105.11 1021.84 -91.28 C 1024.55 -90.74 1024.55 -86.68 1021.84 -86.14 C 944.109 -72.328 862.859 -66.64 785.409 -53.37 C 722.849 -44.162 660.29 -36.037 598.27 -17.351 C 576.33 -10.309 550.33 -0.56 533.27 19.752 C 506.19 49.542 518.92 103.978 563.87 104.249 C 579.04 104.249 592.31 96.666 600.43 85.291 C 604.23 79.875 609.64 75.812 615.87 73.646 C 673.01 54.146 736.929 50.084 797.589 41.418 C 898.069 29.231 1002.33 21.377 1103.89 1.607 C 1142.89 -8.143 1188.92 -14.101 1218.98 -50.662 C 1245.54 -83.16 1229.56 -131.91 1200.59 -150.32 C 1138.3 -188.78 1067.88 -192.31 1000.7 -205.03 C 936.249 -214.78 818.439 -230.76 772.679 -237 C 769.969 -237.26 769.969 -241.59 772.679 -241.88 C 834.959 -249.46 898.339 -254.32 960.904 -263 C 1042.95 -278.17 1243.9 -276.54 1247.15 -391.63 C 1244.98 -461.77 1164.3 -475.87 1129.36 -434.96 C 1124.19 -429 1116.89 -424.94 1109.05 -422.77 C 980.664 -384.6 835.509 -381.62 701.179 -355.88 C 655.14 -347.5 615.87 -341.54 569.29 -322.85 C 549.52 -313.63 536.79 -308.23 519.19 -286.29 C 490.48 -249.72 507.54 -196.91 540.04 -176.59 Z" style="stroke-width: 2.708; fill: #f76f53;"></path></g></g></g></svg>`;
@@ -3048,7 +3095,7 @@
                             .forEach((t) => t.classList.remove("active"));
                         this.classList.add("active");
 
-                        ["gh", "gl", "cb"].forEach((p) => {
+                        ["gh", "gl", "cb", "gt"].forEach((p) => {
                             const el = document.getElementById("push-body-" + p);
                             if (el) el.style.display = p === provider ? "block" : "none";
                         });
@@ -3381,6 +3428,7 @@
                     let provider;
                     if (repo.provider === 'gitlab') provider = 'gl';
                     else if (repo.provider === 'codeberg') provider = 'cb';
+                    else if (repo.provider === 'gitea') provider = 'gt';
                     else if (repo.provider === 'gitgost' || repo.provider === 'espresso' || repo.provider === 'gg') provider = 'gg';
                     else provider = 'gh';
                     const parts = (repo.full_name || '').split('/');
@@ -3407,6 +3455,7 @@
                     let providerLabel, providerColor;
                     if (provider === 'gl') { providerLabel = gitlabBadgeIcon(); providerColor = '#FC6D26'; }
                     else if (provider === 'cb') { providerLabel = codebergBadgeIcon(); providerColor = '#2185D0'; }
+                    else if (provider === 'gt') { providerLabel = giteaBadgeIcon(); providerColor = '#609926'; }
                     else if (provider === 'gg') { providerLabel = espressoBadgeIcon(); providerColor = '#f76f53'; }
                     else { providerLabel = githubBadgeIcon(); providerColor = 'var(--fg)'; }
                     const forgeIcon = forgeIconHtml(repo.provider);
@@ -3439,7 +3488,7 @@
             function loadUsersTab() {
                 const container = document.getElementById('repo-list');
                 if (container) {
-                    container.innerHTML = '<p style="color:var(--fg-secondary);font-size:0.78rem;">search for users from github, gitlab and codeberg — type a query and press Enter.</p>';
+                    container.innerHTML = '<p style="color:var(--fg-secondary);font-size:0.78rem;">search for users from github, gitlab, codeberg and gitea — type a query and press Enter.</p>';
                 }
             }
 
@@ -3449,12 +3498,13 @@
                 pushHomeParams({ q: query, tab: 'users', tag: null });
                 let anyFailed = false;
                 try {
-                    const [gh, gl, cb] = await Promise.all([
+                    const [gh, gl, cb, gt] = await Promise.all([
                         searchGitHubUsers(query).catch(() => { anyFailed = true; return []; }),
                         searchGitLabUsers(query).catch(() => { anyFailed = true; return []; }),
                         searchCodebergUsers(query).catch(() => { anyFailed = true; return []; }),
+                        searchGiteaUsers(query).catch(() => { anyFailed = true; return []; }),
                     ]);
-                    const results = [...gh, ...gl, ...cb];
+                    const results = [...gh, ...gl, ...cb, ...gt];
                     if (results.length > 0) {
                         addToSearchHistory(query);
                         renderUsers(results);
@@ -3503,6 +3553,15 @@
                 return data.results || [];
             }
 
+            async function searchGiteaUsers(query) {
+                    const token = sessionStorage.getItem('gt_token');
+                const headers = token ? { 'Authorization': `token ${token}` } : {};
+                const res = await fetch(`${API_BASE}/api/users/search?q=${encodeURIComponent(query)}&provider=gt`, { headers });
+                if (!res.ok) throw new Error(`Gitea users search failed: ${res.status}`);
+                const data = await res.json();
+                return data.results || [];
+            }
+
             function renderUsers(users) {
                 const container = document.getElementById("repo-list");
                 if (!container) return;
@@ -3513,13 +3572,14 @@
                     const safeUsername = escapeHtml(user.username || '');
                     const safeName = escapeHtml(user.name || '');
                     const safeAvatar = escapeHtml(user.avatar_url || '');
-                    const badgeColor = user.provider === 'gitlab' ? '#FC6D26' : user.provider === 'codeberg' ? '#2185D0' : 'var(--fg)';
+                    const badgeColor = user.provider === 'gitlab' ? '#FC6D26' : user.provider === 'codeberg' ? '#2185D0' : user.provider === 'gitea' ? '#609926' : 'var(--fg)';
                     let providerLabel;
                     if (user.provider === 'gitlab') providerLabel = gitlabBadgeIcon();
                     else if (user.provider === 'codeberg') providerLabel = codebergBadgeIcon();
+                    else if (user.provider === 'gitea') providerLabel = giteaBadgeIcon();
                     else if (user.provider === 'gitgost' || user.provider === 'espresso' || user.provider === 'gg') providerLabel = espressoBadgeIcon();
                     else providerLabel = githubBadgeIcon();
-                    const p = user.provider === 'gitlab' ? 'gl' : user.provider === 'codeberg' ? 'cb' : 'gh';
+                    const p = user.provider === 'gitlab' ? 'gl' : user.provider === 'codeberg' ? 'cb' : user.provider === 'gitea' ? 'gt' : 'gh';
                     item.setAttribute('data-href', `/${p}/${encodeURIComponent(user.username || '')}`);
                     const avatarHtml = safeAvatar ? `<img class="user-avatar" src="${safeAvatar}" alt="" loading="lazy"/>` : `<span class="user-avatar">${safeUsername.slice(0, 1).toUpperCase()}</span>`;
                     item.innerHTML = `
@@ -3554,9 +3614,10 @@
             async function fetchUserProfile(user) {
                 const token = user.provider === 'gitlab' ? sessionStorage.getItem('gl_token')
                     : user.provider === 'codeberg' ? sessionStorage.getItem('cb_token')
+                    : user.provider === 'gitea' ? sessionStorage.getItem('gt_token')
                     : sessionStorage.getItem('gh_token');
                 const headers = token ? { 'Authorization': `token ${token}` } : {};
-                const provider = user.provider === 'gitlab' ? 'gl' : user.provider === 'codeberg' ? 'cb' : 'gh';
+                const provider = user.provider === 'gitlab' ? 'gl' : user.provider === 'codeberg' ? 'cb' : user.provider === 'gitea' ? 'gt' : 'gh';
                 const res = await fetch(`${API_BASE}/api/users/profile?provider=${provider}&user=${encodeURIComponent(user.username)}`, { headers });
                 if (!res.ok) return null;
                 return await res.json();
@@ -3569,13 +3630,14 @@
                 const safeBio = escapeHtml(p.bio || '');
                 const safeLocation = escapeHtml(p.location || '');
                 const safeUrl = escapeHtml(p.url || '');
-                const badgeColor = p.provider === 'gitlab' ? '#FC6D26' : p.provider === 'codeberg' ? '#2185D0' : 'var(--fg)';
+                const badgeColor = p.provider === 'gitlab' ? '#FC6D26' : p.provider === 'codeberg' ? '#2185D0' : p.provider === 'gitea' ? '#609926' : 'var(--fg)';
                 let providerLabel;
                 if (p.provider === 'gitlab') providerLabel = gitlabBadgeIcon();
                 else if (p.provider === 'codeberg') providerLabel = codebergBadgeIcon();
+                else if (p.provider === 'gitea') providerLabel = giteaBadgeIcon();
                 else if (p.provider === 'gitgost' || p.provider === 'espresso' || p.provider === 'gg') providerLabel = espressoBadgeIcon();
                 else providerLabel = githubBadgeIcon();
-                const providerName = p.provider === 'gitlab' ? 'gitlab' : p.provider === 'codeberg' ? 'codeberg' : 'github';
+                const providerName = p.provider === 'gitlab' ? 'gitlab' : p.provider === 'codeberg' ? 'codeberg' : p.provider === 'gitea' ? 'gitea' : 'github';
                 const stats = [];
                 if (p.followers !== undefined && p.followers !== null) stats.push(`<div class="user-stat"><span class="user-stat-value">${formatNumber(p.followers)}</span><span class="user-stat-label">followers</span></div>`);
                 if (p.following !== undefined && p.following !== null) stats.push(`<div class="user-stat"><span class="user-stat-value">${formatNumber(p.following)}</span><span class="user-stat-label">following</span></div>`);
@@ -3596,7 +3658,7 @@
                         ${safeLocation ? `<p class="user-profile-location">location: ${safeLocation}</p>` : ''}
                         ${stats.length ? `<div class="user-profile-stats">${stats.join('')}</div>` : ''}
                         ${members.length ? `<div style="margin-top:0.85rem;padding-top:0.85rem;border-top:1px solid var(--border);"><div style="font-size:0.7rem;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.5rem;">${members.length} member${members.length === 1 ? '' : 's'}</div><div style="display:flex;flex-wrap:wrap;gap:0.4rem;">${members.map(m => `<span style="display:inline-flex;align-items:center;gap:0.3rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.72rem;color:var(--fg);border:1px solid var(--border);border-radius: 0;padding:0.15em 0.6em;">${m.avatar_url ? `<img src="${escapeHtml(m.avatar_url)}" style="width:1rem;height:1rem;border-radius: 0;" alt=""/>` : ''}${escapeHtml(m.login)}</span>`).join('')}</div></div>` : ''}
-                        ${safeUsername ? `<a class="user-profile-link" href="/${p.provider === 'gitlab' ? 'gl' : p.provider === 'codeberg' ? 'cb' : 'gh'}/${encodeURIComponent(p.username || '')}">open profile in gitGost</a>` : ''}
+                        ${safeUsername ? `<a class="user-profile-link" href="/${p.provider === 'gitlab' ? 'gl' : p.provider === 'codeberg' ? 'cb' : p.provider === 'gitea' ? 'gt' : 'gh'}/${encodeURIComponent(p.username || '')}">open profile in gitGost</a>` : ''}
                     </div>
                 `;
             }
@@ -3656,6 +3718,7 @@
                     let provider;
                     if (repo.provider === 'gl' || repo.provider === 'gitlab') provider = 'gl';
                     else if (repo.provider === 'codeberg' || repo.provider === 'cb') provider = 'cb';
+                    else if (repo.provider === 'gitea' || repo.provider === 'gt') provider = 'gt';
                     else if (repo.provider === 'gitgost' || repo.provider === 'espresso' || repo.provider === 'gg') provider = 'gg';
                     else provider = 'gh';
                     item.setAttribute('data-href', `/${provider}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`);
@@ -3667,6 +3730,7 @@
                     let starBadgeColor, starBadgeBorder, starBadgeLabel;
                     if (provider === 'gl') { starBadgeColor = '#FC6D26'; starBadgeBorder = '#FC6D26'; starBadgeLabel = gitlabBadgeIcon(); }
                     else if (provider === 'cb') { starBadgeColor = '#2185D0'; starBadgeBorder = '#2185D0'; starBadgeLabel = codebergBadgeIcon(); }
+                    else if (provider === 'gt') { starBadgeColor = '#609926'; starBadgeBorder = '#609926'; starBadgeLabel = giteaBadgeIcon(); }
                     else if (provider === 'gg') { starBadgeColor = '#f76f53'; starBadgeBorder = '#f76f53'; starBadgeLabel = espressoBadgeIcon(); }
                     else { starBadgeColor = 'var(--fg)'; starBadgeBorder = 'var(--fg)'; starBadgeLabel = githubBadgeIcon(); }
                     const starCount = repo.stars > 0 ? repo.stars : 0;
@@ -3980,7 +4044,7 @@
                             <div>
                                 <div style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.68rem;color:var(--fg-secondary);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem;">Base URL</div>
                                 <code style="display:block;background:var(--code-bg);border:1px solid var(--border);border-radius: 0;padding:0.5rem 0.75rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.82rem;color:var(--fg);">https://gitgost.livrasand.com/v1/{provider}/{owner}/{repo}</code>
-                                <p style="font-size:0.78rem;color:var(--fg-secondary);margin:0.5rem 0 0;"><code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">provider</code> is <code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">gh</code> for GitHub, <code style="color:#fc6d26;background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">gl</code> for GitLab or <code style="color:#20883d;background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">cb</code> for Codeberg.</p>
+                                <p style="font-size:0.78rem;color:var(--fg-secondary);margin:0.5rem 0 0;"><code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">provider</code> is <code style="color:var(--accent);background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">gh</code> for GitHub, <code style="color:#fc6d26;background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">gl</code> for GitLab or <code style="color:#20883d;background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">cb</code> for Codeberg or <code style="color:#609926;background:var(--code-bg);padding:0.1em 0.35em;border-radius: 0;">gt</code> for Gitea.</p>
                             </div>
 
                             <div>
@@ -3999,6 +4063,7 @@
                                         <button class="terminal-tab active" data-push-provider="gh" style="font-size:0.8rem;padding:0.35rem 0.75rem;">GitHub</button>
                                         <button class="terminal-tab" data-push-provider="gl" style="font-size:0.8rem;padding:0.35rem 0.75rem;">GitLab</button>
                                         <button class="terminal-tab" data-push-provider="cb" style="font-size:0.8rem;padding:0.35rem 0.75rem;">Codeberg</button>
+                                        <button class="terminal-tab" data-push-provider="gt" style="font-size:0.8rem;padding:0.35rem 0.75rem;">Gitea</button>
                                     </div>
                                     <div class="terminal-body hide-scrollbar" id="push-body-gh"><span class="comment"># Anonymous by default. Add -o github-token=... to use your own GitHub service account.</span>
 <span class="prompt">$</span> git remote add gost https://gitgost.livrasand.com/v1/gh/torvalds/linux
@@ -4019,6 +4084,13 @@
 <span class="success">→</span> MR Hash: <span class="hl">a3f8c1d2</span> ← save this to update the MR later</div>
                                     <div class="terminal-body hide-scrollbar" id="push-body-cb" style="display:none;"><span class="comment"># Use /v1/cb/ for Codeberg repos.</span>
 <span class="prompt">$</span> git remote add gost https://gitgost.livrasand.com/v1/cb/codeberg/community
+<span class="prompt">$</span> git checkout -b fix-typo
+<span class="prompt">$</span> git commit -am "fix: typo in documentation"
+<span class="prompt">$</span> git push gost fix-typo:main
+<span class="success">→</span> Anonymized commit + PR opened as @gitgost-anonymous
+<span class="success">→</span> PR Hash: <span class="hl">a3f8c1d2</span> ← save this to update the PR later</div>
+                                    <div class="terminal-body hide-scrollbar" id="push-body-gt" style="display:none;"><span class="comment"># Use /v1/gt/ for Gitea or Forgejo repos.</span>
+<span class="prompt">$</span> git remote add gost https://gitgost.livrasand.com/v1/gt/go-gitea/gitea
 <span class="prompt">$</span> git checkout -b fix-typo
 <span class="prompt">$</span> git commit -am "fix: typo in documentation"
 <span class="prompt">$</span> git push gost fix-typo:main
@@ -4206,7 +4278,7 @@
                                     <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem;">
                                         <div style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.68rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem;">Repository access</div>
                                         <h3 style="margin:0 0 0.5rem;font-size:0.95rem;color:var(--fg);">Clone from the original forge</h3>
-                                        <p style="margin:0;font-size:0.78rem;color:var(--fg-muted);">GitGost no longer proxies clone or fetch traffic. Use the repository's original GitHub, GitLab, or Codeberg URL.</p>
+                                        <p style="margin:0;font-size:0.78rem;color:var(--fg-muted);">GitGost no longer proxies clone or fetch traffic. Use the repository's original GitHub, GitLab, Codeberg, or Gitea URL.</p>
                                     </div>
                                     <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius: 0;padding:1.25rem;">
                                         <div style="font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.68rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem;">Anonymous contributions</div>
@@ -4254,7 +4326,7 @@
                                 <button class="btn" id="gh-token-clear" type="button">Clear token</button>
                                 <span class="form-status" id="gh-token-status"></span>
                             </div>
-                            <div class="form-note"><p>Used by GitHub when your own account is saved. It does not affect GitLab or Codeberg.</p></div>
+                            <div class="form-note"><p>Used by GitHub when your own account is saved. It does not affect GitLab, Codeberg or Gitea.</p></div>
                         </div>`
                 },
                 faq: {
@@ -4282,6 +4354,7 @@
                                 <option value="gh">GitHub</option>
                                 <option value="gl">GitLab</option>
                                 <option value="cb">Codeberg</option>
+                                <option value="gt">Gitea</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -4325,6 +4398,7 @@
                                 <option value="gh">GitHub</option>
                                 <option value="gl">GitLab</option>
                                 <option value="cb">Codeberg</option>
+                                <option value="gt">Gitea</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -4362,6 +4436,7 @@
                                 <option value="gh">GitHub</option>
                                 <option value="gl">GitLab</option>
                                 <option value="cb">Codeberg</option>
+                                <option value="gt">Gitea</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -4500,7 +4575,7 @@
                             <div>
                                 <h3 style="font-size:1rem;color:var(--fg);margin:0 0 1rem;">Browse freely. Push privately.</h3>
                                 <p style="font-size:0.85rem;color:var(--fg-muted);margin:0 0 1rem;">Defend yourself against identity exposure and email harvesting. Contribute to open source without attaching your name, email, or history to every commit.</p>
-                                <p style="font-size:0.85rem;color:var(--fg-muted);margin:0;">gitGost sits between your local Git client and GitHub, GitLab or Codeberg. It strips identifying metadata, opens pull requests and issues from a neutral bot, lets you comment on issues, pull requests, and GitHub Discussions, and keeps no personal data on disk.</p>
+                                <p style="font-size:0.85rem;color:var(--fg-muted);margin:0;">gitGost sits between your local Git client and GitHub, GitLab, Codeberg or Gitea. It strips identifying metadata, opens pull requests and issues from a neutral bot, lets you comment on issues, pull requests, and GitHub Discussions, and keeps no personal data on disk.</p>
                             </div>
 
                             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;">
@@ -4667,7 +4742,7 @@ limits:
                         pageContent.querySelectorAll('.terminal-tab[data-push-provider]').forEach(t => t.classList.remove('active'));
                         this.classList.add('active');
                         const prov = this.dataset.pushProvider;
-                        ['gh', 'gl', 'cb'].forEach(p => {
+                        ['gh', 'gl', 'cb', 'gt'].forEach(p => {
                             const el = pageContent.querySelector('#push-body-' + p);
                             if (el) el.style.display = p === prov ? 'block' : 'none';
                         });
@@ -5000,6 +5075,7 @@ limits:
                     let provider;
                     if (repo.provider === 'gitlab') provider = 'gl';
                     else if (repo.provider === 'codeberg') provider = 'cb';
+                    else if (repo.provider === 'gitea') provider = 'gt';
                     else if (repo.provider === 'gitgost' || repo.provider === 'espresso' || repo.provider === 'gg') provider = 'gg';
                     else if (repo.provider === 'gitgost' || repo.provider === 'gg') provider = 'gg';
                     else provider = 'gh';
@@ -5013,6 +5089,7 @@ limits:
                     					let providerLabel, providerColor;
                     if (repo.provider === 'gitlab') { providerLabel = gitlabBadgeIcon(); providerColor = '#FC6D26'; }
                     else if (repo.provider === 'codeberg') { providerLabel = codebergBadgeIcon(); providerColor = '#2185D0'; }
+                    else if (repo.provider === 'gitea') { providerLabel = giteaBadgeIcon(); providerColor = '#609926'; }
                     else { providerLabel = githubBadgeIcon(); providerColor = 'var(--fg)'; }
                     item.innerHTML = `
                         						<div class="repo-item-normal">

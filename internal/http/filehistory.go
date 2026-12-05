@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	giteaconf "github.com/livrasand/gitGost/internal/gitea"
 	"github.com/livrasand/gitGost/internal/tokenpool"
 )
 
@@ -32,8 +33,10 @@ func FileHistoryHandler(c *gin.Context) {
 		provider = "gl"
 	case "codeberg":
 		provider = "cb"
+	case "gitea":
+		provider = "gt"
 	}
-	if provider != "gh" && provider != "gl" && provider != "cb" {
+	if provider != "gh" && provider != "gl" && provider != "cb" && provider != "gt" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "unsupported provider"})
 		return
 	}
@@ -174,9 +177,15 @@ func listPathCommits(client *http.Client, provider, owner, repo, path, ref strin
 		if ref != "" {
 			q.Set("sha", ref)
 		}
-		target := fmt.Sprintf("https://codeberg.org/api/v1/repos/%s/%s/commits?%s", url.PathEscape(owner), url.PathEscape(repo), q.Encode())
+		apiBase := "https://codeberg.org/api/v1"
+		tokenEnv := "CODEBERG_TOKEN"
+		if provider == "gt" {
+			apiBase = giteaconf.APIBase()
+			tokenEnv = giteaconf.TokenEnvVar
+		}
+		target := fmt.Sprintf("%s/repos/%s/%s/commits?%s", apiBase, url.PathEscape(owner), url.PathEscape(repo), q.Encode())
 		headers := map[string]string{}
-		if token := os.Getenv("CODEBERG_TOKEN"); token != "" {
+		if token := os.Getenv(tokenEnv); token != "" {
 			headers["Authorization"] = "token " + token
 		}
 		var raw []struct {

@@ -3746,6 +3746,11 @@
         }
         const API_BASE = getApiBase();
 
+        // Gitea is self-hosted, so the web host and proxy prefix depend on the
+        // configured instance. The defaults match the public gitea.com service
+        // and are refreshed from /api/config below.
+        var GITEA_WEB_BASE = 'https://gitea.com';
+        var GITEA_HOST = 'gitea.com';
 
         const nativeFetch = window.fetch.bind(window);
         function proxiedProviderFetch(input, opts = {}) {
@@ -3755,6 +3760,8 @@
                 proxyPath = '/api/gl-proxy' + target.pathname;
             } else if (target.hostname === 'codeberg.org' && (target.pathname.startsWith('/api/v1/') || target.pathname.includes('/raw/branch/'))) {
                 proxyPath = '/api/cb-proxy' + target.pathname;
+            } else if (target.hostname === GITEA_HOST && (target.pathname.startsWith('/api/v1/') || target.pathname.includes('/raw/branch/'))) {
+                proxyPath = '/api/gt-proxy' + target.pathname;
             } else if (target.hostname === 'api.github.com') {
                 proxyPath = '/api/gh-proxy' + target.pathname;
             } else if (target.hostname === 'raw.githubusercontent.com') {
@@ -3827,7 +3834,38 @@
 
         checkServiceStatus();
 
-        const CB_BASE = `${getApiBase()}/api/cb-proxy/api/v1`;
+        (async function loadForgeConfig() {
+            try {
+                const res = await fetch(`${API_BASE}/api/config`);
+                if (res.ok) {
+                    const cfg = await res.json();
+                    if (cfg.gitea_url) GITEA_WEB_BASE = String(cfg.gitea_url).replace(/\/+$/, '');
+                    try { GITEA_HOST = new URL(GITEA_WEB_BASE).host; } catch (_) {}
+                }
+            } catch (_) {}
+        })();
+        function isForgejoProvider(provider) {
+            return provider === 'cb' || provider === 'gt';
+        }
+        const IS_FORGEJO = isForgejoProvider;
+        function forgejoProxyPrefix(provider) {
+            return provider === 'gt' ? 'gt-proxy' : 'cb-proxy';
+        }
+        function forgejoWebBase(provider) {
+            const p = provider || rv.provider;
+            return p === 'gt' ? GITEA_WEB_BASE : 'https://codeberg.org';
+        }
+        function forgejoName(provider) {
+            return provider === 'gt' ? 'Gitea' : 'Codeberg';
+        }
+        function forgejoApiBase(provider) {
+            const p = provider || rv.provider;
+            return `${getApiBase()}/api/${forgejoProxyPrefix(p)}/api/v1`;
+        }
+        function forgejoRawBase(provider) {
+            const p = provider || rv.provider;
+            return `${getApiBase()}/api/${forgejoProxyPrefix(p)}`;
+        }
 
         function ghFetch(url, opts = {}) {
             const token = sessionStorage.getItem('gh_token');
@@ -3858,8 +3896,13 @@
             });
         }
 
-        function cbFetch(url, opts = {}) {
-            const token = sessionStorage.getItem('cb_token');
+        function githubAuthHeaders() {
+            const token = sessionStorage.getItem('gh_token');
+            return token ? { Authorization: `token ${token}` } : {};
+        }
+
+        function forgejoFetch(url, opts = {}) {
+            const token = sessionStorage.getItem(rv.provider === 'gt' ? 'gt_token' : 'cb_token');
             if (token) {
                 opts.headers = { ...(opts.headers || {}), 'Authorization': `token ${token}` };
             }
@@ -3867,7 +3910,8 @@
                 if (res.status === 403 || res.status === 429) {
                     return res.json().catch(() => ({})).then(body => {
                         const msg = body.message || `rate limit exceeded (${res.status})`;
-                        throw new Error(msg + ' — set a Codeberg token in settings to fix this');
+                        const label = rv.provider === 'gt' ? 'Gitea' : 'Codeberg';
+                        throw new Error(msg + ` — set a ${label} token in settings to fix this`);
                     });
                 }
                 return res;
@@ -3889,8 +3933,8 @@
         const _pathParts = window.location.pathname.split('/').filter(Boolean);
         let _pp0 = _pathParts[0] || '';
         if (_pp0 === 'gitgost' || _pp0 === 'espresso') _pp0 = 'gg';
-        const _isCleanPath = _pathParts.length >= 3 && (_pp0 === 'gh' || _pp0 === 'gl' || _pp0 === 'cb' || _pp0 === 'gg');
-        const SAFE_PROVIDERS = new Set(['gh', 'gl', 'cb', 'gg']);
+        const _isCleanPath = _pathParts.length >= 3 && (_pp0 === 'gh' || _pp0 === 'gl' || _pp0 === 'cb' || _pp0 === 'gt' || _pp0 === 'gg');
+        const SAFE_PROVIDERS = new Set(['gh', 'gl', 'cb', 'gt', 'gg']);
         function sanitizeProvider(p) {
             const v = String(p || '').toLowerCase();
             if (v === 'gitgost' || v === 'espresso') return 'gg';
@@ -3910,6 +3954,7 @@
         if (!_isCleanPath) {
             if (rv.provider === 'github') rv.provider = 'gh';
             else if (rv.provider === 'gitlab') rv.provider = 'gl';
+            else if (rv.provider === 'gitea') rv.provider = 'gt';
             else if (rv.provider === 'codeberg') rv.provider = 'cb';
         }
         rv.provider = sanitizeProvider(rv.provider);
@@ -3929,7 +3974,7 @@
         function sanitizeProvider(p) {
             const v = String(p || 'gh').toLowerCase();
             if (v === 'gitgost' || v === 'espresso') return 'gg';
-            return (v === 'gh' || v === 'gl' || v === 'cb' || v === 'gg') ? v : 'gh';
+            return (v === 'gh' || v === 'gl' || v === 'cb' || v === 'gt' || v === 'gg') ? v : 'gh';
         }
         function sanitizeRepoPart(v) {
             const s = String(v || '');
@@ -3971,7 +4016,7 @@
 
         function parseRepoRoute(pathname) {
             const parts = String(pathname || '').split('/').filter(Boolean);
-            if (parts.length < 3 || !['gh', 'gl', 'cb', 'gg'].includes(parts[0])) return null;
+            if (parts.length < 3 || !['gh', 'gl', 'cb', 'gt', 'gg'].includes(parts[0])) return null;
             const route = { provider: parts[0], owner: parts[1], repo: parts[2] };
             try {
                 route.owner = decodeURIComponent(parts[1]);
@@ -4198,7 +4243,7 @@
             const forkLink = document.getElementById('fork-link');
             if (forkLink) {
                 if (rv.provider === 'gh') forkLink.href = `https://github.com/${rv.owner}/${rv.repo}/fork`;
-                else if (rv.provider === 'cb') forkLink.href = `https://codeberg.org/${rv.owner}/${rv.repo}/fork`;
+                else if (IS_FORGEJO(rv.provider)) forkLink.href = `${forgejoWebBase(rv.provider)}/${rv.owner}/${rv.repo}/fork`;
                 else if (isEspresso()) forkLink.href = `https://espresso.livrasand.com/${rv.owner}/${rv.repo}/-/forks/new`;
                 else forkLink.href = `https://gitlab.com/${rv.owner}/${rv.repo}/-/forks/new`;
             }
@@ -4206,7 +4251,7 @@
             const sbSettings = document.getElementById('sb-settings');
             if (sbSettings) {
                 if (rv.provider === 'gh') sbSettings.href = `https://github.com/${rv.owner}/${rv.repo}/settings`;
-                else if (rv.provider === 'cb') sbSettings.href = `https://codeberg.org/${rv.owner}/${rv.repo}/settings`;
+                else if (IS_FORGEJO(rv.provider)) sbSettings.href = `${forgejoWebBase(rv.provider)}/${rv.owner}/${rv.repo}/settings`;
                 else if (isEspresso()) sbSettings.href = `https://espresso.livrasand.com/${rv.owner}/${rv.repo}/-/settings`;
                 else sbSettings.href = `https://gitlab.com/${rv.owner}/${rv.repo}/edit`;
             }
@@ -4403,8 +4448,8 @@
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
             }
-            if (rv.provider === 'cb') {
-                const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/issues/${num}?type=issues`);
+            if (IS_FORGEJO(rv.provider)) {
+                const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/issues/${num}?type=issues`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
             }
@@ -4423,8 +4468,8 @@
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
             }
-            if (rv.provider === 'cb') {
-                const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/pulls/${num}`);
+            if (IS_FORGEJO(rv.provider)) {
+                const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/pulls/${num}`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
             }
@@ -4524,8 +4569,8 @@
             if (!currentBranch()) {
                 try {
                     let d = null;
-                    if (rv.provider === 'cb') {
-                        const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}`);
+                    if (IS_FORGEJO(rv.provider)) {
+                        const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}`);
                         if (res.ok) d = await res.json();
                     } else if (rv.provider === 'gh') {
                         const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}`);
@@ -4549,8 +4594,8 @@
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const items = await res.json();
                     item = items.find(i => i.name.toLowerCase() === 'readme.md');
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/contents/?ref=${encodeURIComponent(ref)}`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/contents/?ref=${encodeURIComponent(ref)}`);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const items = await res.json();
                     item = items.find(i => i.name.toLowerCase() === 'readme.md');
@@ -4627,10 +4672,10 @@
                             _bugsCollaborators = [];
                         }
                     }
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const [rOpen, rClosed] = await Promise.all([
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/issues?state=open&limit=50&type=issues`),
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/issues?state=closed&limit=50&type=issues`)
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/issues?state=open&limit=50&type=issues`),
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/issues?state=closed&limit=50&type=issues`)
                     ]);
                     if (rOpen.ok) {
                         open = await rOpen.json();
@@ -4642,7 +4687,7 @@
                         const t = rClosed.headers.get('X-Total-Count');
                         if (t) _bugsCache.closedTotal = parseInt(t);
                     }
-                    const lRes = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/labels?limit=100`);
+                    const lRes = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/labels?limit=100`);
                     if (lRes.ok) _bugsLabels = await lRes.json();
                 } else if (isEspresso()) {
                     panel.innerHTML = '<div class="code-loading" style="color:var(--accent)">issues are not available for gitGost repos</div>';
@@ -4812,11 +4857,11 @@
             return `<div class="${type === 'comment' ? 'comment-reactions' : 'issue-reactions'}">${parts.join('')}</div>`;
         }
 
-        const REACTION_SUPPORTED_PROVIDERS = ['gh', 'gl', 'cb'];
+        const REACTION_SUPPORTED_PROVIDERS = ['gh', 'gl', 'cb', 'gt'];
 
         async function addIssueReaction(provider, owner, repo, num, reactionKey, commentId) {
             if (!REACTION_SUPPORTED_PROVIDERS.includes(provider)) {
-                flashMessage('Reactions are only supported for GitHub, GitLab and Codeberg', 'warning');
+                flashMessage('Reactions are only supported for GitHub, GitLab, Codeberg and Gitea', 'warning');
                 return;
             }
             const reaction = REACTION_EMOJIS.find(r => r.key === reactionKey);
@@ -5013,8 +5058,8 @@
                 if (rv.provider === 'gh') {
                     const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}/issues/${num}/comments?per_page=100`);
                     if (res.ok) comments = await res.json();
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/issues/${num}/comments?limit=100`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/issues/${num}/comments?limit=100`);
                     if (res.ok) comments = await res.json();
                 } else if (isEspresso()) {
                 } else {
@@ -5346,8 +5391,8 @@
             const safeOwner = escapeHtml(rv.owner || '');
             const safeRepo = escapeHtml(rv.repo || '');
 
-            const repoBase = rv.provider === 'cb'
-                ? 'https://codeberg.org'
+            const repoBase = IS_FORGEJO(rv.provider)
+                ? forgejoWebBase(rv.provider)
                 : rv.provider === 'gh'
                     ? 'https://github.com'
                     : 'https://gitlab.com';
@@ -5502,10 +5547,10 @@
                     if (!rClosed.ok) loadError = rClosed.status;
                     if (rOpen.ok)   open   = await rOpen.json();
                     if (rClosed.ok) closed = await rClosed.json();
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const [rOpen, rClosed] = await Promise.all([
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/pulls?state=open&limit=50`),
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/pulls?state=closed&limit=50`)
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/pulls?state=open&limit=50`),
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/pulls?state=closed&limit=50`)
                     ]);
                     if (!rOpen.ok) loadError = rOpen.status;
                     if (!rClosed.ok) loadError = rClosed.status;
@@ -5621,7 +5666,7 @@
                     return;
                 }
                 const url = `${API_BASE}/api/gh-discussions/${rv.owner}/${rv.repo}`;
-                const res = await fetch(url);
+                const res = await fetch(url, { headers: githubAuthHeaders() });
                 const data = await res.json();
 
                 if (!res.ok) {
@@ -5651,13 +5696,13 @@
                 const msg = e.message || 'unknown error';
                 const safeOwner = encodeURIComponent(rv.owner || '');
                 const safeRepo = encodeURIComponent(rv.repo || '');
-                const provider = rv.provider === 'gh' ? 'gh' : (rv.provider === 'cb' ? 'cb' : 'gl');
+                const provider = rv.provider === 'gh' ? 'gh' : (isForgejoProvider(rv.provider) ? rv.provider : 'gl');
                 const openUrl = provider === 'gh'
                     ? `https://github.com/${safeOwner}/${safeRepo}/discussions`
-                    : provider === 'cb'
-                        ? `https://codeberg.org/${safeOwner}/${safeRepo}/issues`
+                    : isForgejoProvider(provider)
+                        ? `${forgejoWebBase(provider)}/${safeOwner}/${safeRepo}/issues`
                         : `https://gitlab.com/${safeOwner}/${safeRepo}/-/issues`;
-                const providerLabel = provider === 'gh' ? 'GitHub' : (provider === 'cb' ? 'Codeberg' : 'GitLab');
+                const providerLabel = provider === 'gh' ? 'GitHub' : (provider === 'cb' ? 'Codeberg' : (provider === 'gt' ? 'Gitea' : 'GitLab'));
 
                 panel.innerHTML = '';
                 const wrap = document.createElement('div');
@@ -5732,7 +5777,9 @@
             panel.innerHTML = '<div class="code-loading">loading discussion...</div>';
             try {
                 const cached = (_discussionsCache?.nodes || []).find(d => d.number === num);
-                const res = await fetch(`${API_BASE}/api/gh-discussion/${rv.owner}/${rv.repo}/${num}`);
+                const res = await fetch(`${API_BASE}/api/gh-discussion/${rv.owner}/${rv.repo}/${num}`, {
+                    headers: githubAuthHeaders()
+                });
                 const raw = await res.text();
                 let data = {};
                 try { if (raw) data = JSON.parse(raw); } catch(_) { data = { error: raw.slice(0, 120) } }
@@ -5946,7 +5993,7 @@ async function loadWiki(page) {
                         panel.innerHTML = `<div style="padding:1rem;color:var(--fg-secondary);font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.78rem;">
                             This repository has no wiki content yet.
                             <div style="margin-top:0.5rem;font-size:0.72rem;color:var(--fg-muted);">
-                                <a href="${rv.provider === 'cb' ? `https://codeberg.org/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/wiki` : rv.provider === 'gh' ? `https://github.com/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/wiki` : `https://gitlab.com/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/-/wikis`}" target="_blank" style="color:var(--accent);">${rv.provider === 'cb' ? 'Open wiki on Codeberg' : rv.provider === 'gh' ? 'Open wiki on GitHub' : 'Open wiki on GitLab'} ↗</a>
+                                <a href="${IS_FORGEJO(rv.provider) ? `${forgejoWebBase(rv.provider)}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/wiki` : rv.provider === 'gh' ? `https://github.com/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/wiki` : `https://gitlab.com/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/-/wikis`}" target="_blank" style="color:var(--accent);">${IS_FORGEJO(rv.provider) ? `Open wiki on ${forgejoName(rv.provider)}` : rv.provider === 'gh' ? 'Open wiki on GitHub' : 'Open wiki on GitLab'} ↗</a>
                             </div>
                         </div>`;
                         _wikiCache = { slug: '', html: '' };
@@ -5993,9 +6040,9 @@ async function loadWiki(page) {
 
                     panel.innerHTML = `<div class="readme markdown-body">${renderMd(pageText, null, true)}</div>`;
                     _wikiCache = { slug: pageSlug, html: panel.innerHTML };
-                } else if (rv.provider === 'cb') {
-                    const listRes = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/wiki/pages?limit=100`);
-                    if (!listRes.ok) throw new Error(`Codeberg wiki API error ${listRes.status}`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const listRes = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/wiki/pages?limit=100`);
+                    if (!listRes.ok) throw new Error(`${forgejoName(rv.provider)} wiki API error ${listRes.status}`);
                     const pages = await listRes.json();
 
                     if (!pages || !pages.length) {
@@ -6009,8 +6056,8 @@ async function loadWiki(page) {
                     const targetSubUrl = listPage ? listPage.sub_url : (pages[0]?.sub_url || '');
                     if (!listPage) listPage = pages[0];
 
-                    const pageRes = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/wiki/page/${encodeURIComponent(targetSubUrl)}`);
-                    if (!pageRes.ok) throw new Error(`Codeberg wiki API error ${pageRes.status}`);
+                    const pageRes = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/wiki/page/${encodeURIComponent(targetSubUrl)}`);
+                    if (!pageRes.ok) throw new Error(`${forgejoName(rv.provider)} wiki API error ${pageRes.status}`);
                     const wikiPage = await pageRes.json();
 
                     let content = '';
@@ -6036,7 +6083,7 @@ async function loadWiki(page) {
                         });
                     }
 
-                    renderWikiSidebar(navPages, targetSubUrl, `https://codeberg.org/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/wiki`);
+                    renderWikiSidebar(navPages, targetSubUrl, `${forgejoWebBase(rv.provider)}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/wiki`);
 
                     panel.innerHTML = `<div class="readme markdown-body" style="padding-top:0;">${renderMd(content, null, true)}</div>`;
                     _wikiCache = { slug: targetSubUrl, html: panel.innerHTML };
@@ -6081,8 +6128,8 @@ async function loadWiki(page) {
                 const link = document.createElement('a');
                 const owner = encodeURIComponent(rv.owner || '');
                 const repo = encodeURIComponent(rv.repo || '');
-                const href = rv.provider === 'cb'
-                    ? `https://codeberg.org/${owner}/${repo}/wiki`
+                const href = IS_FORGEJO(rv.provider)
+                    ? `${forgejoWebBase(rv.provider)}/${owner}/${repo}/wiki`
                     : rv.provider === 'gh'
                         ? `https://github.com/${owner}/${repo}/wiki`
                         : `https://gitlab.com/${owner}/${repo}/-/wikis`;
@@ -6090,7 +6137,7 @@ async function loadWiki(page) {
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
                 link.style.color = 'var(--accent)';
-                link.textContent = `Open on ${rv.provider === 'cb' ? 'Codeberg' : rv.provider === 'gh' ? 'GitHub' : 'GitLab'} ↗`;
+                link.textContent = `Open on ${IS_FORGEJO(rv.provider) ? forgejoName(rv.provider) : rv.provider === 'gh' ? 'GitHub' : 'GitLab'} ↗`;
 
                 sub.appendChild(link);
                 wrapper.appendChild(sub);
@@ -6119,8 +6166,8 @@ async function loadWiki(page) {
                     const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}/commits?per_page=30${shaQ}`);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     commits = await res.json();
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/commits?limit=30${shaQ}`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/commits?limit=30${shaQ}`);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     commits = await res.json();
                     if (!Array.isArray(commits)) {
@@ -6276,7 +6323,9 @@ async function loadWiki(page) {
             try {
                 const apiBase = getApiBase();
                 const url = `${apiBase}/api/compare/${rv.provider}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}?base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`;
-                const res = await fetch(url);
+                const res = await fetch(url, {
+                    headers: rv.provider === 'gh' ? githubAuthHeaders() : {}
+                });
                 if (!res.ok) {
                     const err = await res.json().catch(() => ({}));
                     throw new Error(err.error || `HTTP ${res.status}`);
@@ -6310,7 +6359,7 @@ async function loadWiki(page) {
                 }));
                 commits = data.commits || [];
                 status = data.compare_across_refs ? 'ahead' : 'identical';
-            } else if (rv.provider === 'cb') {
+            } else if (IS_FORGEJO(rv.provider)) {
                 files = data.files || [];
                 commits = data.commits || [];
                 status = data.status || '';
@@ -6374,7 +6423,9 @@ async function loadWiki(page) {
             try {
                 const apiBase = getApiBase();
                 const url = `${apiBase}/api/compare/${rv.provider}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}?base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`;
-                const res = await fetch(url);
+                const res = await fetch(url, {
+                    headers: rv.provider === 'gh' ? githubAuthHeaders() : {}
+                });
                 if (!res.ok) {
                     const err = await res.json().catch(() => ({}));
                     throw new Error(err.error || `HTTP ${res.status}`);
@@ -6478,10 +6529,10 @@ async function loadWiki(page) {
                 const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}/releases?per_page=30`);
                 if (!res.ok) throw new Error(`releases unavailable (HTTP ${res.status})${res.status === 404 ? ' - repo not found or private' : ''}`);
                 releases = await res.json();
-            } else if (rv.provider === 'cb') {
+            } else if (IS_FORGEJO(rv.provider)) {
                 let page = 1;
                 while (true) {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/releases?limit=50&page=${page}`);
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/releases?limit=50&page=${page}`);
                     if (!res.ok) break;
                     const data = await res.json();
                     if (!Array.isArray(data) || data.length === 0) break;
@@ -6531,10 +6582,10 @@ async function loadWiki(page) {
                         if (!/<[^>]+>;\s*rel="next"/.test(link)) break;
                         page++;
                     }
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     let page = 1;
                     while (true) {
-                        const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/branches?limit=50&page=${page}`);
+                        const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/branches?limit=50&page=${page}`);
                         if (!res.ok) break;
                         const data = await res.json();
                         if (!Array.isArray(data) || data.length === 0) break;
@@ -6580,8 +6631,8 @@ async function loadWiki(page) {
                         const data = await res.json();
                         if (Array.isArray(data)) tags = data.map(t => t.name);
                     }
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/tags?limit=100`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/tags?limit=100`);
                     if (res.ok) {
                         const data = await res.json();
                         if (Array.isArray(data)) tags = data.map(t => t.name);
@@ -6623,10 +6674,10 @@ async function loadWiki(page) {
                         if (!/<[^>]+>;\s*rel="next"/.test(link)) break;
                         page++;
                     }
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     let page = 1;
                     while (true) {
-                        const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/branches?limit=50&page=${page}`);
+                        const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/branches?limit=50&page=${page}`);
                         if (!res.ok) break;
                         const data = await res.json();
                         if (!Array.isArray(data) || data.length === 0) break;
@@ -6664,8 +6715,8 @@ async function loadWiki(page) {
                         const data = await res.json();
                         if (Array.isArray(data)) tags = data.map(t => t.name);
                     }
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/tags?limit=100`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/tags?limit=100`);
                     if (res.ok) {
                         const data = await res.json();
                         if (Array.isArray(data)) tags = data.map(t => t.name);
@@ -6691,8 +6742,8 @@ async function loadWiki(page) {
                 panel.innerHTML = '<div class="bugs-empty">no branches found</div>';
                 return;
             }
-            const baseUrl = rv.provider === 'cb'
-                ? `https://codeberg.org/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/src/branch/`
+            const baseUrl = IS_FORGEJO(rv.provider)
+                ? `${forgejoWebBase(rv.provider)}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/src/branch/`
                 : rv.provider === 'gh'
                     ? `https://github.com/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/tree/`
                     : isEspresso()
@@ -6767,10 +6818,10 @@ async function loadWiki(page) {
                         page++;
                         if (page > 10) break;
                     }
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     let page = 1;
                     while (true) {
-                        const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/tags?limit=50&page=${page}`);
+                        const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/tags?limit=50&page=${page}`);
                         if (!res.ok) break;
                         const data = await res.json();
                         if (!Array.isArray(data) || data.length === 0) break;
@@ -6816,8 +6867,8 @@ async function loadWiki(page) {
                 panel.innerHTML = '<div class="bugs-empty">no tags found</div>';
                 return;
             }
-            const baseUrl = rv.provider === 'cb'
-                ? `https://codeberg.org/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/src/tag/`
+            const baseUrl = IS_FORGEJO(rv.provider)
+                ? `${forgejoWebBase(rv.provider)}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/src/tag/`
                 : rv.provider === 'gh'
                     ? `https://github.com/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/releases/tag/`
                     : isEspresso()
@@ -6869,8 +6920,8 @@ async function loadWiki(page) {
         async function checkPackages() {
             try {
                 let has = false;
-                if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/packages/${rv.owner}?limit=50`);
+                if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/packages/${rv.owner}?limit=50`);
                     if (res.ok) {
                         const data = await res.json();
                         has = Array.isArray(data) && data.some(p => p.repository?.name === rv.repo || ((p.full_name || '').split('/').pop() === rv.repo));
@@ -6893,10 +6944,10 @@ async function loadWiki(page) {
 
         async function fetchPackagesList() {
             let packages = [];
-            if (rv.provider === 'cb') {
+            if (IS_FORGEJO(rv.provider)) {
                 let page = 1;
                 while (true) {
-                    const res = await cbFetch(`${CB_BASE}/packages/${rv.owner}?limit=50&page=${page}`);
+                    const res = await forgejoFetch(`${forgejoApiBase()}/packages/${rv.owner}?limit=50&page=${page}`);
                     if (!res.ok) break;
                     const data = await res.json();
                     if (!Array.isArray(data) || data.length === 0) break;
@@ -6968,11 +7019,11 @@ async function loadWiki(page) {
             document.title = `${pkg.name || ''}:${pkg.version || ''} · ${rv.owner}/${rv.repo} · gitGost`;
             try {
                 let files = [];
-                if (rv.provider === 'cb') {
+                if (IS_FORGEJO(rv.provider)) {
                     const type = encodeURIComponent(pkg.type || '');
                     const name = encodeURIComponent(pkg.name || '');
                     const version = encodeURIComponent(pkg.version || '');
-                    const res = await cbFetch(`${CB_BASE}/packages/${rv.owner}/${type}/${name}/${version}/files`);
+                    const res = await forgejoFetch(`${forgejoApiBase()}/packages/${rv.owner}/${type}/${name}/${version}/files`);
                     if (res.ok) files = await res.json();
                 } else if (rv.provider === 'gl') {
                     const enc = encodeURIComponent(`${rv.owner}/${rv.repo}`);
@@ -7195,13 +7246,13 @@ async function loadWiki(page) {
         }
 
         function _pkgFileDownloadURL(f, pkg) {
-            if (rv.provider === 'cb') {
+            if (IS_FORGEJO(rv.provider)) {
                 const o = encodeURIComponent(rv.owner);
                 const t = encodeURIComponent(pkg.type || '');
                 const n = encodeURIComponent(pkg.name || '');
                 const v = encodeURIComponent(pkg.version || '');
                 const id = f.id != null ? f.id : '';
-                return `https://codeberg.org/api/v1/packages/${o}/${t}/${n}/${v}/files/${id}`;
+                return `${forgejoWebBase(rv.provider)}/api/v1/packages/${o}/${t}/${n}/${v}/files/${id}`;
             }
             if (rv.provider === 'gl') {
                 const enc = encodeURIComponent(`${rv.owner}/${rv.repo}`);
@@ -7316,10 +7367,10 @@ async function loadWiki(page) {
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     commit = await res.json();
                     files = commit.files || [];
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const [resCommit, resDiff] = await Promise.all([
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}`),
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}.diff`)
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}`),
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}.diff`)
                     ]);
                     if (!resCommit.ok) throw new Error(`HTTP ${resCommit.status}`);
                     commit = await resCommit.json();
@@ -7697,7 +7748,7 @@ async function loadWiki(page) {
                 <div class="commit-detail">
                     <div class="commit-detail-header">
                         <span class="commit-detail-sha">${escHtml(shortSha)}</span>
-                        <a class="commit-ext-link" href="${escAttr(url)}" target="_blank" rel="noopener">open on ${rv.provider === 'cb' ? 'Codeberg' : rv.provider === 'gh' ? 'GitHub' : 'GitLab'} <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
+                        <a class="commit-ext-link" href="${escAttr(url)}" target="_blank" rel="noopener">open on ${IS_FORGEJO(rv.provider) ? forgejoName(rv.provider) : rv.provider === 'gh' ? 'GitHub' : 'GitLab'} <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
 	<path d="M0 0h24v24H0z" fill="none" />
 	<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.25 3.75h-2.5a4 4 0 0 0-4 4v8.5a4 4 0 0 0 4 4h8.5a4 4 0 0 0 4-4v-2.5m-6.5-10h5.5c.276 0 .526.112.707.293m.293 6.207v-5.5a1 1 0 0 0-.293-.707M12.75 11.25l6.5-6.5l.707-.707" />
                         </svg>
@@ -7955,10 +8006,10 @@ async function loadWiki(page) {
                 if (rv.provider === 'gh') {
                     const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}/pulls/${num}/files?per_page=100`);
                     if (res.ok) files = await res.json();
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const [resFiles, resDiff] = await Promise.all([
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/pulls/${num}/files?limit=100`),
-                        cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/pulls/${num}.diff`)
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/pulls/${num}/files?limit=100`),
+                        forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/pulls/${num}.diff`)
                     ]);
                     const apiFiles = resFiles.ok ? await resFiles.json() : [];
                     const diffText = resDiff.ok ? await resDiff.text() : '';
@@ -8125,11 +8176,11 @@ async function loadWiki(page) {
                     loadCommitCount();
                     loadContributors();
                     loadDeployments();
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}`);
                     if (!res.ok) {
                         const sbDesc = document.getElementById('sb-desc');
-                        if (sbDesc) sbDesc.textContent = `codeberg API error ${res.status}`;
+                        if (sbDesc) sbDesc.textContent = `${forgejoName(rv.provider).toLowerCase()} API error ${res.status}`;
                         return;
                     }
                     const d = await res.json();
@@ -8168,7 +8219,7 @@ async function loadWiki(page) {
                     const sbWatching = document.getElementById('sb-watching');
                     if (sbWatching) {
                         try {
-                            const wRes = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/subscribers?limit=1`);
+                            const wRes = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/subscribers?limit=1`);
                             if (wRes.ok) {
                                 const total = wRes.headers.get('X-Total-Count');
                                 if (total != null) sbWatching.textContent = Number(total).toLocaleString();
@@ -8179,7 +8230,7 @@ async function loadWiki(page) {
                     if (sbLicense) {
                         const ref = currentBranch() || rv.branch || 'master';
                         try {
-                            const listRes = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/contents/?ref=${encodeURIComponent(ref)}`);
+                            const listRes = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/contents/?ref=${encodeURIComponent(ref)}`);
                             if (listRes.ok) {
                                 const items = await listRes.json();
                                 const licItem = Array.isArray(items)
@@ -8187,7 +8238,7 @@ async function loadWiki(page) {
                                     : null;
                                 if (licItem) {
                                     const licPath = (licItem.path || '').split('/').map(encodeURIComponent).join('/');
-                                    const licRes = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/contents/${licPath}?ref=${encodeURIComponent(ref)}`);
+                                    const licRes = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/contents/${licPath}?ref=${encodeURIComponent(ref)}`);
                                     if (licRes.ok) {
                                         const data = await licRes.json();
                                         const label = _detectLicense(decodeBase64Utf8(data.content || ''));
@@ -8440,7 +8491,7 @@ async function loadWiki(page) {
             const stats = [];
             const byLogin = new Map();
             for (let page = 1; page <= maxPages; page++) {
-                const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/commits?limit=50&page=${page}`);
+                const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/commits?limit=50&page=${page}`);
                 if (!res.ok) break;
                 const data = await res.json();
                 if (!Array.isArray(data) || data.length === 0) break;
@@ -8487,7 +8538,7 @@ async function loadWiki(page) {
                     const enc = encodeURIComponent(`${rv.owner}/${rv.repo}`);
                     const res = await fetch(`https://gitlab.com/api/v4/projects/${enc}/repository/contributors?per_page=10`);
                     if (res.ok) list = await res.json();
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const stats = await _cbContributorsFromCommits(50, 5);
                     cbTotal = stats.length;
                     list = _cbContributorStats(stats).slice(0, 10);
@@ -8531,7 +8582,7 @@ async function loadWiki(page) {
                             const xTotal = cRes.headers.get('X-Total');
                             if (xTotal) countEl.textContent = parseInt(xTotal).toLocaleString();
                         }
-                    } else if (rv.provider === 'cb') {
+                    } else if (IS_FORGEJO(rv.provider)) {
                         if (cbTotal) countEl.textContent = cbTotal.toLocaleString();
                     }
                 } catch(_) {}
@@ -8570,7 +8621,7 @@ async function loadWiki(page) {
                         page++;
                         if (page > 10) break;
                     }
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const stats = await _cbContributorsFromCommits(200, 20);
                     list = _cbContributorStats(stats);
                 }
@@ -8641,7 +8692,7 @@ async function loadWiki(page) {
             const section = document.getElementById('sb-deployments-section');
             const box = document.getElementById('sb-deployments');
             if (!section || !box) return;
-            if (rv.provider === 'cb') return;
+            if (IS_FORGEJO(rv.provider)) return;
             if (rv.provider === 'gl' && !sessionStorage.getItem('gl_token')) return;
             let items = [];
             let total = 0;
@@ -8714,8 +8765,8 @@ async function loadWiki(page) {
         async function loadDeploymentsView() {
             const panel = document.getElementById('code-panel');
             panel.innerHTML = '<div class="code-loading">loading deployments...</div>';
-            if (rv.provider === 'cb') {
-                panel.innerHTML = '<div class="bugs-empty">deployments are not available on codeberg</div>';
+            if (IS_FORGEJO(rv.provider)) {
+                panel.innerHTML = `<div class="bugs-empty">deployments are not available on ${forgejoName(rv.provider).toLowerCase()}</div>`;
                 return;
             }
             if (rv.provider === 'gl' && !sessionStorage.getItem('gl_token')) {
@@ -8823,8 +8874,8 @@ async function loadWiki(page) {
                     const link = res.headers.get('Link') || '';
                     const match = link.match(/&page=(\d+)>; rel="last"/);
                     el.textContent = match ? parseInt(match[1]).toLocaleString() : '?';
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/commits?limit=1${shaQ}`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/commits?limit=1${shaQ}`);
                     if (!res.ok) { el.textContent = '?'; return; }
                     const total = res.headers.get('X-Total-Count') || res.headers.get('X-Total');
                     if (total) {
@@ -8943,8 +8994,8 @@ async function loadWiki(page) {
                     } else {
                         if (section) section.style.display = 'none';
                     }
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/releases?limit=1`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/releases?limit=1`);
                     if (!res.ok) { if (section) section.style.display = 'none'; return; }
                     const data = await res.json();
                     const latest = Array.isArray(data) ? data[0] : null;
@@ -9002,8 +9053,8 @@ async function loadWiki(page) {
                     tags = Array.isArray(data) ? data : [];
                     const xTotal = res.headers.get('X-Total');
                     total = xTotal ? parseInt(xTotal) : tags.length;
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/tags?limit=50`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/tags?limit=50`);
                     if (!res.ok) { if (section) section.style.display = 'none'; return; }
                     const data = await res.json();
                     tags = Array.isArray(data) ? data : [];
@@ -9078,8 +9129,8 @@ async function loadWiki(page) {
                     if (!res.ok) return;
                     const data = await res.json();
                     entries = Object.entries(data);
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/languages`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/languages`);
                     if (!res.ok) return;
                     const data = await res.json();
                     entries = Object.entries(data);
@@ -9117,7 +9168,7 @@ async function loadWiki(page) {
                 legend.innerHTML = '';
 
                 entries.forEach(([lang, value], i) => {
-                    const pct = (rv.provider === 'gh' || rv.provider === 'cb' || isEspresso()) ? (value / total * 100).toFixed(1) : value.toFixed(1);
+                    const pct = (rv.provider === 'gh' || IS_FORGEJO(rv.provider) || isEspresso()) ? (value / total * 100).toFixed(1) : value.toFixed(1);
                     const color = hasColors ? languageColor(lang) : colors[i % colors.length];
                     const seg = document.createElement('div');
                     seg.className = 'lang-bar-seg';
@@ -9222,8 +9273,8 @@ async function loadWiki(page) {
                 const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}/contents/${pathStr}?ref=${encodeURIComponent(ref)}`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
-            } else if (rv.provider === 'cb') {
-                const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/contents/${pathStr}?ref=${encodeURIComponent(ref)}`);
+            } else if (IS_FORGEJO(rv.provider)) {
+                const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/contents/${pathStr}?ref=${encodeURIComponent(ref)}`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
             } else if (isEspresso()) {
@@ -9393,8 +9444,8 @@ async function loadWiki(page) {
                 const data = await res.json();
                 return (data.tree || []).filter(i => i.type === 'blob').map(i => _searchItem('', i.path, { size: i.size }));
             }
-            if (rv.provider === 'cb') {
-                const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/git/trees/${encodeURIComponent(ref)}?recursive=true`);
+            if (IS_FORGEJO(rv.provider)) {
+                const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/git/trees/${encodeURIComponent(ref)}?recursive=true`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
                 return (data.tree || []).filter(i => i.type === 'blob').map(i => _searchItem('', i.path, { size: i.size }));
@@ -9444,7 +9495,7 @@ async function loadWiki(page) {
                 const batch = await Promise.all(candidates.slice(start, start + 8).map(async item => {
                     try {
                         const path = item.path.split('/').map(encodeURIComponent).join('/');
-                        const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/contents/${path}?ref=${encodeURIComponent(currentBranch())}`);
+                        const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/contents/${path}?ref=${encodeURIComponent(currentBranch())}`);
                         if (!res.ok) return null;
                         const data = await res.json();
                         return decodeBase64Utf8(data.content || '').toLowerCase().includes(needle) ? item : null;
@@ -9691,10 +9742,10 @@ async function loadWiki(page) {
                         content = decodeBase64Utf8(data.content);
                         if (!fileSize && data.size) fileSize = data.size;
                     }
-                } else if (rv.provider === 'cb') {
+                } else if (IS_FORGEJO(rv.provider)) {
                     const ref = currentBranch();
                     const contentPath = (item.path || '').split('/').map(encodeURIComponent).join('/');
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/contents/${contentPath}?ref=${encodeURIComponent(ref)}`);
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/contents/${contentPath}?ref=${encodeURIComponent(ref)}`);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const data = await res.json();
                     content = decodeBase64Utf8(data.content);
@@ -9721,7 +9772,7 @@ async function loadWiki(page) {
 if (imageExts.includes(ext)) {
                     let imageUrl = item.download_url || item.url || `https://gitlab.com/${rv.owner}/${rv.repo}/-/raw/${currentBranch()}/${item.path}`;
                     if (rv.provider === 'gh') imageUrl = `${API_BASE}/api/gh-raw/${rv.owner}/${rv.repo}/${currentBranch()}/${item.path}`;
-                    if (rv.provider === 'cb') {
+                    if (IS_FORGEJO(rv.provider)) {
                         const branch = currentBranch();
                         imageUrl = branch
                             ? `${getApiBase()}/api/cb-proxy/${rv.owner}/${rv.repo}/raw/branch/${branch}/${item.path}`
@@ -9738,7 +9789,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                     const dir = item.path ? item.path.substring(0, item.path.lastIndexOf('/') + 1) : '';
                     let mdBaseUrl = `https://gitlab.com/${rv.owner}/${rv.repo}/-/raw/${currentBranch()}/${dir}`;
                     if (rv.provider === 'gh') mdBaseUrl = `${API_BASE}/api/gh-raw/${rv.owner}/${rv.repo}/${currentBranch()}/${dir}`;
-                    if (rv.provider === 'cb') {
+                    if (IS_FORGEJO(rv.provider)) {
                         const branch = currentBranch();
                         mdBaseUrl = branch
                             ? `${getApiBase()}/api/cb-proxy/${rv.owner}/${rv.repo}/raw/branch/${branch}/${dir}`
@@ -9880,10 +9931,10 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                 const f = (d.files || []).find(x => x.filename === filePath || x.previous_filename === filePath);
                 return f ? (f.patch || '') : '';
             }
-            if (rv.provider === 'cb') {
+            if (IS_FORGEJO(rv.provider)) {
                 const [resDiff, resCommit] = await Promise.all([
-                    cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}.diff`),
-                    cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}`)
+                    forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}.diff`),
+                    forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/git/commits/${sha}`)
                 ]);
                 if (resDiff.ok) {
                     const f = parseGitDiff(await resDiff.text()).find(x => x.filename === filePath);
@@ -10165,8 +10216,8 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                     const res = await ghFetch(`https://api.github.com/repos/${rv.owner}/${rv.repo}/commits?${pathQ}per_page=1${shaQ}`);
                     if (!res.ok) return;
                     commits = await res.json();
-                } else if (rv.provider === 'cb') {
-                    const res = await cbFetch(`${CB_BASE}/repos/${rv.owner}/${rv.repo}/commits?${pathQ}limit=1${shaQ}`);
+                } else if (IS_FORGEJO(rv.provider)) {
+                    const res = await forgejoFetch(`${forgejoApiBase()}/repos/${rv.owner}/${rv.repo}/commits?${pathQ}limit=1${shaQ}`);
                     if (!res.ok) return;
                     commits = await res.json();
                 } else {
@@ -10499,7 +10550,9 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                 gl: 'gitlab.com',
                 cb: 'codeberg.org',
             };
-            const forgeHost = forgeHosts[rv.provider];
+            const forgeHost = rv.provider === 'gt'
+                ? new URL(forgejoWebBase('gt')).host
+                : forgeHosts[rv.provider];
             if (!forgeHost) {
                 window.alert('Cloning from the original forge is unavailable for this repository.');
                 return;
@@ -10562,7 +10615,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
         function openOriginalRepo() {
             let url = `https://gitlab.com/${rv.owner}/${rv.repo}`;
             if (rv.provider === 'gh') url = `https://github.com/${rv.owner}/${rv.repo}`;
-            else if (rv.provider === 'cb') url = `https://codeberg.org/${rv.owner}/${rv.repo}`;
+            else if (IS_FORGEJO(rv.provider)) url = `${forgejoWebBase(rv.provider)}/${rv.owner}/${rv.repo}`;
             window.open(url, '_blank', 'noopener,noreferrer');
         }
 
@@ -10843,7 +10896,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
         function _mdAutolinkGitHub(md) {
             const profileBase = rv.provider === 'gh' ? 'https://github.com/'
                 : rv.provider === 'gl' ? 'https://gitlab.com/'
-                : 'https://codeberg.org/';
+                : `${forgejoWebBase(rv.provider)}/`;
             const base = repoBasePath();
             const segments = String(md || '').split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|https?:\/\/[^\s<>()]+)/g);
             return segments.map((seg, i) => {
@@ -10912,7 +10965,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                 src = src.replace(/#gh-(light|dark)-mode-only$/i, '');
                 if (src && !/^https?:\/\//i.test(src) && !/^data:/i.test(src)) {
                     const rawBase = baseUrl ||
-                        (rv.provider === 'cb'
+                        (IS_FORGEJO(rv.provider)
                             ? (currentBranch()
                                 ? `${getApiBase()}/api/cb-proxy/${rv.owner}/${rv.repo}/raw/branch/${currentBranch()}/`
                                 : `${getApiBase()}/api/cb-proxy/${rv.owner}/${rv.repo}/`)
@@ -10959,7 +11012,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
             }).join('\n');
             let result = marked.parse(tableMd, { renderer });
             const rawBase = baseUrl ||
-                (rv.provider === 'cb'
+                (IS_FORGEJO(rv.provider)
                     ? (currentBranch()
                         ? `${getApiBase()}/api/cb-proxy/${rv.owner}/${rv.repo}/raw/branch/${currentBranch()}/`
                         : `${getApiBase()}/api/cb-proxy/${rv.owner}/${rv.repo}/`)

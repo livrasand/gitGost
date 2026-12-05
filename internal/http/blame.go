@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	giteaconf "github.com/livrasand/gitGost/internal/gitea"
 	"github.com/livrasand/gitGost/internal/tokenpool"
 	"github.com/livrasand/gitGost/internal/utils"
 )
@@ -59,8 +60,10 @@ func BlameHandler(c *gin.Context) {
 		provider = "gl"
 	case "codeberg":
 		provider = "cb"
+	case "gitea":
+		provider = "gt"
 	}
-	if provider != "gh" && provider != "gl" && provider != "cb" {
+	if provider != "gh" && provider != "gl" && provider != "cb" && provider != "gt" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "unsupported provider"})
 		return
 	}
@@ -335,6 +338,18 @@ func blameFileHunks(client *http.Client, provider, owner, repo, path string, cm 
 			}
 		}
 		return blameParseHunks(body), nil
+	case "gt":
+		headers := map[string]string{}
+		if token := os.Getenv(giteaconf.TokenEnvVar); token != "" {
+			headers["Authorization"] = "token " + token
+		}
+		target := fmt.Sprintf("%s/repos/%s/%s/git/commits/%s.diff",
+			giteaconf.APIBase(), url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(cm.Sha))
+		text, err := blameGetText(client, target, headers)
+		if err != nil {
+			return nil, err
+		}
+		return blameParseHunks(blameExtractFileSection(text, path)), nil
 	default:
 		headers := map[string]string{}
 		if token := os.Getenv("CODEBERG_TOKEN"); token != "" {
@@ -408,6 +423,14 @@ func blameFetchContent(client *http.Client, provider, owner, repo, path, ref str
 		target := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/repository/files/%s/raw?ref=%s",
 			project, blameEncodePath(path), url.QueryEscape(ref))
 		return blameGetText(client, target, headers)
+	case "gt":
+		headers := map[string]string{}
+		if token := os.Getenv(giteaconf.TokenEnvVar); token != "" {
+			headers["Authorization"] = "token " + token
+		}
+		target := fmt.Sprintf("%s/%s/%s/raw/branch/%s/%s",
+			giteaconf.BaseURL(), url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(ref), blameEncodePath(path))
+		return blameGetText(client, target, headers)
 	default:
 		headers := map[string]string{}
 		if token := os.Getenv("CODEBERG_TOKEN"); token != "" {
@@ -442,6 +465,18 @@ func blameDefaultRef(client *http.Client, provider, owner, repo string) string {
 			DefaultBranch string `json:"default_branch"`
 		}
 		target := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s", url.PathEscape(owner+"/"+repo))
+		if err := blameGetJSON(client, target, headers, &data); err == nil {
+			return data.DefaultBranch
+		}
+	case "gt":
+		headers := map[string]string{}
+		if token := os.Getenv(giteaconf.TokenEnvVar); token != "" {
+			headers["Authorization"] = "token " + token
+		}
+		var data struct {
+			DefaultBranch string `json:"default_branch"`
+		}
+		target := fmt.Sprintf("%s/repos/%s/%s", giteaconf.APIBase(), url.PathEscape(owner), url.PathEscape(repo))
 		if err := blameGetJSON(client, target, headers, &data); err == nil {
 			return data.DefaultBranch
 		}

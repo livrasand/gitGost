@@ -111,7 +111,6 @@ func captchaGate() gin.HandlerFunc {
 	}
 }
 
-
 func serveDocumentWithGate(c *gin.Context, fullPath string) {
 	c.File(fullPath)
 }

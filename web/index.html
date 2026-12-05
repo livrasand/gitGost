@@ -4795,6 +4795,7 @@
             }
 
             function showPage(name, push) {
+                if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(PAGES, name)) return;
                 if (push === undefined) push = true;
                 document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
                 document.querySelectorAll('.nav-link').forEach(l => {
@@ -4804,7 +4805,7 @@
                 });
 
                 if (push) {
-                    const path = PAGE_TO_PATH[name] || PAGE_TO_PATH['home'];
+                    const path = Object.prototype.hasOwnProperty.call(PAGE_TO_PATH, name) ? PAGE_TO_PATH[name] : PAGE_TO_PATH['home'];
                     history.pushState({ page: name }, '', path);
                 }
 
@@ -4839,10 +4840,14 @@
                 if (searchInput) searchInput.style.display = 'none';
                 pageContent.style.display = '';
                 pageContent.innerHTML = `
-                    <div class="page-header">gitGost / <span>${name}</span></div>
-                    <h2 style="font-size:1rem;font-weight:600;margin:0 0 1.25rem;color:var(--fg);">${page.title}</h2>
+                    <div class="page-header">gitGost / <span id="page-header-name"></span></div>
+                    <h2 id="page-header-title" style="font-size:1rem;font-weight:600;margin:0 0 1.25rem;color:var(--fg);"></h2>
                     ${page.html()}
                 `;
+                const headerNameEl = document.getElementById('page-header-name');
+                if (headerNameEl) headerNameEl.textContent = name;
+                const headerTitleEl = document.getElementById('page-header-title');
+                if (headerTitleEl) headerTitleEl.textContent = page.title;
                 document.title = `${page.title} · gitGost`;
                 updateStatusbar(name);
 

@@ -1466,26 +1466,6 @@
                     display: inline;
                 }
 
-                .sponsor-banner {
-                    flex-direction: column;
-                    text-align: center;
-                    gap: 0.5rem;
-                    padding: 0.5rem 0.75rem;
-                    margin: 6px;
-                    position: relative;
-                    padding-right: 2rem;
-                }
-
-                .sponsor-banner-content strong {
-                    display: inline;
-                }
-
-                .sponsor-banner-close {
-                    position: absolute;
-                    top: 0.3rem;
-                    right: 0.3rem;
-                }
-
                 .form-actions {
                     flex-direction: column;
                     gap: 0.5rem;
@@ -1641,89 +1621,82 @@
             margin-bottom: 0.25rem;
         }
 
-        .sponsor-banner {
-            display: none;
-            background: #ecfdc9;
-            border: 1px solid color-mix(in srgb, #2e2e2e 14%, #ecfdc9);
-            border-left: 3px solid var(--accent);
-            padding: 0.75rem 1rem;
-            margin: 10px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.78rem;
-            color: color-mix(in srgb, #2e2e2e 78%, transparent);
-            align-items: center;
-            gap: 0.75rem;
+        .support-prompt {
+            width: min(100%, 460px);
+            padding: 2rem;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--fg);
+            box-shadow: none;
+            text-align: center;
         }
 
-        .sponsor-banner.active {
-            display: flex;
-        }
-
-        .sponsor-banner-icon {
-            flex-shrink: 0;
-            font-size: 1.2rem;
+        .support-prompt-icon {
+            display: inline-grid;
+            width: 3rem;
+            height: 3rem;
+            margin-bottom: 0.75rem;
+            place-items: center;
+            border: 1px solid var(--border);
+            background: color-mix(in srgb, var(--accent) 12%, var(--bg));
             color: var(--accent);
+            font-size: 1.45rem;
         }
 
-        .sponsor-banner-content {
-            flex: 1;
+        .support-prompt h2 {
+            margin: 0 0 0.75rem;
+            font-size: 1.35rem;
         }
 
-        .sponsor-banner-content strong {
-            font-weight: 600;
-            display: block;
-            margin-bottom: 0.25rem;
-            color: #2e2e2e;
+        .support-prompt p {
+            margin: 0;
+            color: var(--fg-secondary);
+            line-height: 1.6;
         }
 
-        .sponsor-banner-btn {
-            flex-shrink: 0;
+        .support-prompt-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.65rem;
+            margin-top: 1.5rem;
+        }
+
+        .support-prompt-actions a,
+        .support-prompt-actions button {
             display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            padding: 0.35rem 0.85rem;
-            border: 1px solid var(--accent);
-            background: var(--accent);
-            color: #fff;
-            font-family: inherit;
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-decoration: none;
-            white-space: nowrap;
-        }
-
-        .sponsor-banner-btn:hover,
-        .sponsor-banner-btn:focus-visible {
-            opacity: 0.85;
-        }
-
-        .sponsor-banner-btn svg {
-            width: 0.85em;
-            height: 0.85em;
-        }
-
-        .sponsor-banner-close {
-            flex-shrink: 0;
-            display: inline-flex;
+            min-height: 2.5rem;
             align-items: center;
             justify-content: center;
-            width: 1.35rem;
-            height: 1.35rem;
-            padding: 0;
-            background: none;
-            border: 1px solid transparent;
-            color: inherit;
-            font-family: inherit;
-            font-size: 0.95rem;
-            line-height: 1;
+            padding: 0.55rem 0.9rem;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--fg);
+            font: inherit;
+            font-size: 0.9rem;
+            text-decoration: none;
             cursor: pointer;
-            opacity: 0.55;
         }
 
-        .sponsor-banner-close:hover,
-        .sponsor-banner-close:focus-visible {
-            opacity: 1;
-            border-color: color-mix(in srgb, #2e2e2e 25%, transparent);
+        .support-prompt-actions .support-prompt-primary {
+            border-color: var(--accent);
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .support-prompt-actions a:hover,
+        .support-prompt-actions button:hover {
+            opacity: 0.82;
+        }
+
+        @media (max-width: 480px) {
+            .support-prompt {
+                padding: 1.5rem 1.1rem;
+            }
+
+            .support-prompt-actions {
+                flex-direction: column;
+            }
         }
 
         .repo-item-normal {
@@ -1785,20 +1758,17 @@
             </div>
         </div>
 
-        <div id="sponsor-banner" class="sponsor-banner">
-            <div class="sponsor-banner-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 20.5S3.5 15 3.5 9.25A4.75 4.75 0 0 1 12 6.4a4.75 4.75 0 0 1 8.5 2.85C20.5 15 12 20.5 12 20.5z" />
-            </svg></div>
-            <div class="sponsor-banner-content">
-                <strong>gitGost: sustained by you</strong>
-                Unlike the big tech companies, gitGost does not make money by selling your data or showing ads: it is kept alive by donations from its community. If you find it useful, support the project.
-            </div>
-            <a class="sponsor-banner-btn" href="https://github.com/sponsors/livrasand" target="_blank" rel="noopener noreferrer">Donate now</a>
-            <button type="button" class="sponsor-banner-close" id="sponsor-banner-close" aria-label="Close donation notice" title="Hide for 30 days">
-                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="M6 6l12 12M18 6L6 18" />
-                </svg>
-            </button>
+        <div id="support-prompt" class="modal-overlay" onclick="closeSupportPromptOnBackdrop(event)">
+            <section class="support-prompt" role="dialog" aria-modal="true" aria-labelledby="support-prompt-title" aria-describedby="support-prompt-description">
+                <div class="support-prompt-icon" aria-hidden="true">♥</div>
+                <h2 id="support-prompt-title">Support gitGost</h2>
+                <p id="support-prompt-description">Privacy should not be a barrier to contributing to open source. If gitGost is useful to you, support the project with a donation or a star on GitHub.</p>
+                <div class="support-prompt-actions">
+                    <a class="support-prompt-primary" href="https://github.com/sponsors/livrasand" target="_blank" rel="noopener noreferrer" onclick="dismissSupportPrompt()">Donate</a>
+                    <a href="https://github.com/livrasand/gitGost" target="_blank" rel="noopener noreferrer" onclick="dismissSupportPrompt()">Star on GitHub</a>
+                    <button type="button" onclick="dismissSupportPrompt()">Later</button>
+                </div>
+            </section>
         </div>
 
         <div class="app-container">
@@ -2969,7 +2939,7 @@
                             showSuspensionBanner();
                         }
                         if (data.sponsor_banner) {
-                            showSponsorBanner();
+                            showSupportPrompt();
                         }
                     }
                 } catch (error) {
@@ -2984,50 +2954,42 @@
                 }
             }
 
-            function showSponsorBanner() {
-                if (isSponsorBannerDismissed()) {
-                    return;
-                }
-                const banner = document.getElementById('sponsor-banner');
-                if (banner) {
-                    banner.classList.add('active');
+            function showSupportPrompt() {
+                if (!isSupportPromptDismissed()) {
+                    openModal('support-prompt');
                 }
             }
 
-            const SPONSOR_BANNER_DISMISS_KEY = 'gitgost_sponsor_banner_dismissed';
-            const SPONSOR_BANNER_DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
+            const SUPPORT_PROMPT_DISMISS_KEY = 'gitgost_support_prompt_dismissed_at';
+            const SUPPORT_PROMPT_DISMISS_MS = 24 * 60 * 60 * 1000;
 
-            function isSponsorBannerDismissed() {
+            function isSupportPromptDismissed() {
                 try {
-                    const stored = parseInt(localStorage.getItem(SPONSOR_BANNER_DISMISS_KEY) || '0', 10);
-                    if (!stored) {
-                        return false;
-                    }
-                    if (Date.now() - stored >= SPONSOR_BANNER_DISMISS_MS) {
-                        localStorage.removeItem(SPONSOR_BANNER_DISMISS_KEY);
-                        return false;
-                    }
-                    return true;
+                    const stored = Number(localStorage.getItem(SUPPORT_PROMPT_DISMISS_KEY));
+                    return Number.isFinite(stored) && stored > 0 && Date.now() - stored < SUPPORT_PROMPT_DISMISS_MS;
                 } catch (error) {
+                    console.warn('Could not read support prompt dismissal:', error);
                     return false;
                 }
             }
 
-            function dismissSponsorBanner() {
+            function dismissSupportPrompt() {
                 try {
-                    localStorage.setItem(SPONSOR_BANNER_DISMISS_KEY, String(Date.now()));
+                    localStorage.setItem(SUPPORT_PROMPT_DISMISS_KEY, String(Date.now()));
                 } catch (error) {
-                    console.warn('Could not store sponsor banner dismissal:', error);
+                    console.warn('Could not store support prompt dismissal:', error);
                 }
-                const banner = document.getElementById('sponsor-banner');
-                if (banner) {
-                    banner.classList.remove('active');
+                closeModal('support-prompt');
+            }
+
+            function closeSupportPromptOnBackdrop(event) {
+                if (event.target === event.currentTarget) {
+                    dismissSupportPrompt();
                 }
             }
 
-            document.getElementById('sponsor-banner-close')?.addEventListener('click', dismissSponsorBanner);
-
             checkServiceStatus();
+            window.addEventListener('load', showSupportPrompt, { once: true });
 
             document.addEventListener("keydown", function (e) {
                 if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -3036,12 +2998,17 @@
                 }
                 if (e.key === "Escape") {
                     closeCommandMenu();
-                    document
-                        .querySelectorAll(".modal-overlay.active")
-                        .forEach((modal) => {
-                            modal.classList.remove("active");
-                        });
-                    document.body.style.overflow = "";
+                    const supportPrompt = document.getElementById('support-prompt');
+                    if (supportPrompt?.classList.contains('active')) {
+                        dismissSupportPrompt();
+                    } else {
+                        document
+                            .querySelectorAll(".modal-overlay.active")
+                            .forEach((modal) => {
+                                modal.classList.remove("active");
+                            });
+                        document.body.style.overflow = "";
+                    }
                 }
             });
 

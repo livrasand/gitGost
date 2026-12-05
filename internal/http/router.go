@@ -263,6 +263,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 	r.Use(gin.Recovery())
 	r.Use(securityHeaders())
 	r.Use(localhostCORS())
+	r.Use(crawlerProtectionMiddleware())
 	r.Use(maintenanceMiddleware())
 	r.GET("/health", HealthHandler)
 	r.GET("/metrics", MetricsHandler)

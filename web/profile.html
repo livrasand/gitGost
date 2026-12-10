@@ -1567,8 +1567,9 @@
 
         function repoCardHtml(r) {
             const parts = (r.full_name || '').split('/');
-            const owner = parts[0] || USERNAME;
-            const name = r.name || parts[1] || '';
+            const isGl = PROVIDER === 'gl' && parts.length >= 2;
+            const owner = isGl ? parts.slice(0, -1).join('/') : (parts[0] || USERNAME);
+            const name = isGl ? parts[parts.length - 1] : (r.name || parts[1] || '');
             const safeOwner = escHtml(owner);
             const safeName = escHtml(name);
             const desc = r.description ? escHtml(r.description.slice(0, 120)) : '';
@@ -2220,7 +2221,7 @@
                     const res = await fetch(`https://gitlab.com/api/v4/projects/${pid}`, { headers });
                     if (res.ok) {
                         const pj = await res.json();
-                        if (pj && pj.path_with_namespace) names.set(pid, pj.path_with_namespace.split('/')[1] || pj.path_with_namespace);
+                        if (pj && pj.path_with_namespace) names.set(pid, pj.path_with_namespace.split('/').pop() || pj.path_with_namespace);
                     }
                 } catch (_) {}
             }));

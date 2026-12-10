@@ -60,6 +60,22 @@ func TestE2E_CloneAndFetchDisabled(t *testing.T) {
 	}
 }
 
+func TestE2E_GitLabNestedGroupEncodedOwner(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := SetupRouter(&config.Config{})
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/v1/gl/a%2Fb/c/info/refs?service=git-upload-pack")
+	if err != nil {
+		t.Fatalf("GET info/refs failed: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusGone {
+		t.Errorf("GET info/refs status = %d, want %d", resp.StatusCode, http.StatusGone)
+	}
+}
+
 func TestE2E_InfoRefs_UnsupportedService(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := SetupRouter(&config.Config{})

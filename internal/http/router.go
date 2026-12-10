@@ -157,7 +157,7 @@ func validationMiddleware() gin.HandlerFunc {
 		owner := c.Param("owner")
 		repo := c.Param("repo")
 
-		if !isValidRepoName(owner) || !isValidRepoName(repo) {
+		if !isValidOwner(owner, strings.HasPrefix(c.Request.URL.Path, "/v1/gl/")) || !isValidRepoName(repo) {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid repo name"})
 			return
 		}
@@ -177,6 +177,21 @@ func isValidRepoName(name string) bool {
 	}
 	if strings.Contains(name, "..") || strings.Contains(name, "/") {
 		return false
+	}
+	return true
+}
+
+func isValidOwner(name string, nested bool) bool {
+	if !nested {
+		return isValidRepoName(name)
+	}
+	if len(name) == 0 || len(name) > 300 {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if !isValidRepoName(part) {
+			return false
+		}
 	}
 	return true
 }
@@ -221,6 +236,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 	}
 	setIssueLimits(cfg)
 	r := gin.New()
+	r.UseRawPath = true
 	r.SetTrustedProxies([]string{})
 	r.Use(gin.Recovery())
 	r.Use(securityHeaders())

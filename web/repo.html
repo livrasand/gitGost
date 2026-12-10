@@ -3944,6 +3944,17 @@
             const v = String(s || '').trim();
             return /^[A-Za-z0-9._-]{1,100}$/.test(v) ? v : '';
         }
+        const GL_VIEW_SEGMENTS = new Set(['tree', 'blob', 'commit', 'commits', 'branches', 'packages', 'issues', 'pulls', 'discussions', 'wiki', 'releases', 'tags', 'deployments', 'contributors', '-']);
+        function gitlabOwnerRepo(rawParts) {
+            const decoded = rawParts.map(p => { try { return decodeURIComponent(p); } catch (_) { return p; } });
+            if (decoded.length < 3) return null;
+            if (decoded[1].includes('/')) return { owner: decoded[1], repo: decoded[2] || '' };
+            let cut = decoded.length;
+            for (let i = 3; i < decoded.length; i++) {
+                if (GL_VIEW_SEGMENTS.has(decoded[i])) { cut = i; break; }
+            }
+            return { owner: decoded.slice(1, cut - 1).join('/'), repo: decoded[cut - 1] || '' };
+        }
         const rv = {
             owner:    _isCleanPath ? decodeURIComponent(_pathParts[1] || '') : (params.get('owner') || ''),
             repo:     _isCleanPath ? decodeURIComponent(_pathParts[2] || '') : (params.get('repo')  || ''),
@@ -3958,7 +3969,13 @@
             else if (rv.provider === 'codeberg') rv.provider = 'cb';
         }
         rv.provider = sanitizeProvider(rv.provider);
-        rv.owner = sanitizePathAtom(rv.owner);
+        if (rv.provider === 'gl') {
+            const glParts = _isCleanPath ? gitlabOwnerRepo(_pathParts) : null;
+            rv.owner = (glParts ? glParts.owner : rv.owner).split('/').map(sanitizePathAtom).join('/');
+            if (glParts) rv.repo = glParts.repo;
+        } else {
+            rv.owner = sanitizePathAtom(rv.owner);
+        }
         rv.repo = sanitizePathAtom(rv.repo);
 
         const VIEW_TO_PATH = {
@@ -3981,7 +3998,7 @@
             return /^[A-Za-z0-9._-]{1,100}$/.test(s) ? s : '';
         }
         function safeProvider() { return sanitizeProvider(rv.provider); }
-        function safeOwner() { return sanitizeRepoPart(rv.owner); }
+        function safeOwner() { return rv.provider === 'gl' ? String(rv.owner || '').split('/').map(sanitizeRepoPart).join('/') : sanitizeRepoPart(rv.owner); }
         function safeRepo() { return sanitizeRepoPart(rv.repo); }
         function isEspresso() { return rv.provider === 'gg'; }
         function ggHeaders() {
@@ -4017,15 +4034,26 @@
         function parseRepoRoute(pathname) {
             const parts = String(pathname || '').split('/').filter(Boolean);
             if (parts.length < 3 || !['gh', 'gl', 'cb', 'gt', 'gg'].includes(parts[0])) return null;
-            const route = { provider: parts[0], owner: parts[1], repo: parts[2] };
-            try {
-                route.owner = decodeURIComponent(parts[1]);
-                route.repo = decodeURIComponent(parts[2]);
-            } catch(_) {}
+            const decodedParts = parts.map(p => { try { return decodeURIComponent(p); } catch(_) { return p; } });
+            let route;
             let rest;
-            try {
-                rest = parts.slice(3).map(decodeURIComponent).filter(Boolean);
-            } catch(_) { rest = parts.slice(3).filter(Boolean); }
+            if (parts[0] === 'gl' && parts.length >= 3 && !decodedParts[1].includes('/')) {
+                let cut = decodedParts.length;
+                for (let i = 3; i < decodedParts.length; i++) {
+                    if (GL_VIEW_SEGMENTS.has(decodedParts[i])) { cut = i; break; }
+                }
+                route = { provider: parts[0], owner: decodedParts.slice(1, cut - 1).join('/'), repo: decodedParts[cut - 1] || '' };
+                rest = decodedParts.slice(decodedParts[cut] === '-' ? cut + 1 : cut).filter(Boolean);
+            } else {
+                route = { provider: parts[0], owner: parts[1], repo: parts[2] };
+                try {
+                    route.owner = decodeURIComponent(parts[1]);
+                    route.repo = decodeURIComponent(parts[2]);
+                } catch(_) {}
+                try {
+                    rest = parts.slice(3).map(decodeURIComponent).filter(Boolean);
+                } catch(_) { rest = parts.slice(3).filter(Boolean); }
+            }
             if (!rest.length) return { ...route, kind: 'view', view: 'home' };
             const head = rest[0];
             if (rest.length >= 2 && rest[1]) {

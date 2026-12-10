@@ -3432,8 +3432,8 @@
                     else if (repo.provider === 'gitgost' || repo.provider === 'espresso' || repo.provider === 'gg') provider = 'gg';
                     else provider = 'gh';
                     const parts = (repo.full_name || '').split('/');
-                    const owner = parts[0] || repo.owner || '';
-                    const name  = parts[1] || repo.name  || '';
+                    const owner = provider === 'gl' && parts.length >= 2 ? parts.slice(0, -1).join('/') : (parts[0] || repo.owner || '');
+                    const name  = provider === 'gl' && parts.length >= 2 ? parts[parts.length - 1] : (parts[1] || repo.name  || '');
                     item.setAttribute('data-href', owner && name
                         ? `/${provider}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
                         : (repo.url || '#'));
@@ -5070,8 +5070,8 @@ limits:
                     const item = document.createElement('div');
                     item.className = 'repo-item';
                     const parts = (repo.full_name || '').split('/');
-                    const owner = parts[0] || repo.owner || '';
-                    const name = parts[1] || repo.name || '';
+                    let owner = parts[0] || repo.owner || '';
+                    let name = parts[1] || repo.name || '';
                     let provider;
                     if (repo.provider === 'gitlab') provider = 'gl';
                     else if (repo.provider === 'codeberg') provider = 'cb';
@@ -5079,6 +5079,10 @@ limits:
                     else if (repo.provider === 'gitgost' || repo.provider === 'espresso' || repo.provider === 'gg') provider = 'gg';
                     else if (repo.provider === 'gitgost' || repo.provider === 'gg') provider = 'gg';
                     else provider = 'gh';
+                    if (provider === 'gl' && parts.length >= 2) {
+                        owner = parts.slice(0, -1).join('/');
+                        name = parts[parts.length - 1];
+                    }
                     if (owner && name) item.setAttribute('data-href', `/${provider}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
                     const desc = repo.description ? escapeHtml(repo.description.slice(0, 120)) : '';
                     const stars = repo.stars > 0 ? `(${STAR_ICON_HTML}${formatNumber(repo.stars)})` : '';

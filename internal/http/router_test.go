@@ -38,6 +38,33 @@ func TestIsValidRepoName(t *testing.T) {
 	}
 }
 
+func TestIsValidOwner(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		nested   bool
+		expected bool
+	}{
+		{"simple", "owner", false, true},
+		{"nested simple", "owner", true, true},
+		{"nested group", "a/b", true, true},
+		{"nested deep group", "a/b/c", true, true},
+		{"nested rejected when not nested", "a/b", false, false},
+		{"nested empty segment", "a//b", true, false},
+		{"nested trailing slash", "a/", true, false},
+		{"nested traversal", "a/../b", true, false},
+		{"nested double dot", "a/b..c", true, false},
+		{"nested empty", "", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isValidOwner(tt.input, tt.nested); got != tt.expected {
+				t.Errorf("isValidOwner(%q, %v) = %v; want %v", tt.input, tt.nested, got, tt.expected)
+			}
+		})
+	}
+}
+
 func TestSizeLimitMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

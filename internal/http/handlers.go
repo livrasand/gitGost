@@ -3219,8 +3219,8 @@ func serveAnonymousFriendlyBadge(c *gin.Context) {
 	verified := false
 	if repo != "" {
 		parts := strings.Split(repo, "/")
-		if len(parts) == 2 {
-			owner, repoName := parts[0], parts[1]
+		if len(parts) == 2 || (c.Query("provider") == "gl" && len(parts) >= 2) {
+			owner, repoName := strings.Join(parts[:len(parts)-1], "/"), parts[len(parts)-1]
 			if c.Query("provider") == "gl" {
 				verified = glprovider.New().IsRepoVerified(owner, repoName)
 			} else if c.Query("provider") == "gt" {
@@ -4345,7 +4345,7 @@ func searchGitLab(query string) []gin.H {
 		if len(parts) < 2 {
 			continue
 		}
-		owner := parts[0]
+		owner := strings.Join(parts[:len(parts)-1], "/")
 		language := item.Language
 		if language == "" {
 			language = langs[i]
@@ -4360,7 +4360,7 @@ func searchGitLab(query string) []gin.H {
 			"stars":       item.StarCount,
 			"forks":       item.ForksCount,
 			"language":    language,
-			"url":         fmt.Sprintf("/gl/%s/%s", owner, item.Name),
+			"url":         fmt.Sprintf("/gl/%s", item.PathWithNamespace),
 		})
 	}
 
@@ -6424,7 +6424,7 @@ func getTrendingGitLab(sort string, perPage, page int) []gin.H {
 		if len(parts) < 2 {
 			continue
 		}
-		owner := parts[0]
+		owner := strings.Join(parts[:len(parts)-1], "/")
 		language := item.Language
 		if language == "" {
 			language = langs[i]
@@ -6445,7 +6445,7 @@ func getTrendingGitLab(sort string, perPage, page int) []gin.H {
 			"language":    language,
 			"created_at":  item.CreatedAt,
 			"updated_at":  updatedAt,
-			"url":         fmt.Sprintf("/gl/%s/%s", owner, item.Name),
+			"url":         fmt.Sprintf("/gl/%s", item.PathWithNamespace),
 		})
 	}
 

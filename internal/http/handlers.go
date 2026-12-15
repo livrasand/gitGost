@@ -1471,6 +1471,7 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 				return
 			}
 			hash := deriveHash(owner, repo, issueNumber, userToken)
+			storeThreadAuthor(c.Request.Context(), "issue", owner, repo, issueNumber, hash)
 			karma := getKarma(c.Request.Context(), hash)
 			updateKarma(c.Request.Context(), hash, karma)
 			resp := gin.H{
@@ -1500,6 +1501,7 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 		return
 	}
 	hash := deriveHash(owner, repo, issueNumber, userToken)
+	storeThreadAuthor(c.Request.Context(), "issue", owner, repo, issueNumber, hash)
 	karma := getKarma(c.Request.Context(), hash)
 	updateKarma(c.Request.Context(), hash, karma)
 
@@ -2460,8 +2462,12 @@ func GitLabWikiProxyHandler(c *gin.Context) {
 	c.Data(http.StatusOK, resp.Header.Get("Content-Type"), body)
 }
 
-func formatCommentLegend(hash string, karma int, reportURL string) string {
-	return fmt.Sprintf("\n\n---\ngoster-%s · karma (%d) · [report](%s)\n\n%s", hash, karma, reportURL, github.AnonNoticeBody())
+func formatCommentLegend(hash string, karma int, reportURL string, isOP bool) string {
+	mid := gosterAlias(hash)
+	if isOP {
+		mid += " · OP"
+	}
+	return fmt.Sprintf("\n\n---\ngoster-%s[^1] · %s · karma (%d) · [report](%s)\n\n%s", hash, mid, karma, reportURL, github.CommentFootnote())
 }
 
 func CreateAnonymousCommentHandler(c *gin.Context) {
@@ -2540,7 +2546,8 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	legend := formatCommentLegend(hash, karma, reportURL)
+	isOP := isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash)
+	legend := formatCommentLegend(hash, karma, reportURL, isOP)
 	bodyWithLegend := req.Body + legend
 
 	prov := providerFromPath(c.Request.URL.Path)
@@ -2562,6 +2569,8 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 				"comment_url":  commentURL,
 				"hash":         hash,
 				"karma":        karma,
+				"alias":        gosterAlias(hash),
+				"is_op":        isOP,
 				"user_token":   userToken,
 				"appeal_token": generateAppealToken(hash),
 			})
@@ -2586,6 +2595,8 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 		"comment_url":  commentURL,
 		"hash":         hash,
 		"karma":        karma,
+		"alias":        gosterAlias(hash),
+		"is_op":        isOP,
 		"user_token":   userToken,
 		"appeal_token": generateAppealToken(hash),
 	}
@@ -2683,7 +2694,8 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	legend := formatCommentLegend(hash, karma, reportURL)
+	isOP := isThreadAuthor(c.Request.Context(), "pr", owner, repo, number, hash)
+	legend := formatCommentLegend(hash, karma, reportURL, isOP)
 	bodyWithLegend := req.Body + legend
 
 	prov := providerFromPath(c.Request.URL.Path)
@@ -2704,6 +2716,8 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 				"comment_url":  commentURL,
 				"hash":         hash,
 				"karma":        karma,
+				"alias":        gosterAlias(hash),
+				"is_op":        isOP,
 				"user_token":   userToken,
 				"appeal_token": generateAppealToken(hash),
 			})
@@ -2727,6 +2741,8 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 		"comment_url":  commentURL,
 		"hash":         hash,
 		"karma":        karma,
+		"alias":        gosterAlias(hash),
+		"is_op":        isOP,
 		"user_token":   userToken,
 		"appeal_token": generateAppealToken(hash),
 	})
@@ -2805,7 +2821,8 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	legend := formatCommentLegend(hash, karma, reportURL)
+	isOP := isThreadAuthor(c.Request.Context(), "discussion", owner, repo, number, hash)
+	legend := formatCommentLegend(hash, karma, reportURL, isOP)
 	bodyWithLegend := req.Body + legend
 
 	prov := providerFromPath(c.Request.URL.Path)
@@ -2826,6 +2843,8 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 				"comment_url":  commentURL,
 				"hash":         hash,
 				"karma":        karma,
+				"alias":        gosterAlias(hash),
+				"is_op":        isOP,
 				"user_token":   userToken,
 				"appeal_token": generateAppealToken(hash),
 			})
@@ -2849,6 +2868,8 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 		"comment_url":  commentURL,
 		"hash":         hash,
 		"karma":        karma,
+		"alias":        gosterAlias(hash),
+		"is_op":        isOP,
 		"user_token":   userToken,
 		"appeal_token": generateAppealToken(hash),
 	})

@@ -93,6 +93,29 @@ CREATE POLICY "Allow public read comments" ON comments
     FOR SELECT
     USING (true);
 
+-- Tabla de autores de hilos anonimos (solo hash, para marcar OP)
+CREATE TABLE IF NOT EXISTS thread_authors (
+    kind TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (kind, owner, repo, number)
+);
+
+ALTER TABLE thread_authors ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anonymous upsert thread_authors" ON thread_authors
+    FOR INSERT
+    WITH CHECK (true);
+CREATE POLICY "Allow anonymous update thread_authors" ON thread_authors
+    FOR UPDATE
+    USING (true)
+    WITH CHECK (true);
+CREATE POLICY "Allow public read thread_authors" ON thread_authors
+    FOR SELECT
+    USING (true);
+
 -- EthicalMetrics pageviews (aggregated by minute, privacy-preserving)
 CREATE TABLE IF NOT EXISTS ethicalmetrics_pageviews (
     site_key TEXT NOT NULL,

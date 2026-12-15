@@ -15,7 +15,8 @@ var gosterAvatarColors = []string{"#92A1C6", "#146A7C", "#F0AB3D", "#C271B4", "#
 
 func gosterAvatarURL(hash string) string {
 	if hash == "" {
-		hash = "gitgost"
+		// Hex-encoded "gitgost": the handler only accepts hash-like characters.
+		hash = "676974676f7374"
 	}
 	// Served by this instance so avatars render reliably (no third-party dependency).
 	return "https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg"

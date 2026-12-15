@@ -179,78 +179,78 @@ func (e *Event) Summarize() {
 	}
 	who := e.Author
 	if who == "" {
-		who = "alguien"
+		who = "someone"
 	}
 	switch e.Type {
 	case "commented":
-		e.Summary = who + " comentó"
+		e.Summary = who + " commented"
 	case "committed":
-		e.Summary = who + " hizo push de un commit"
+		e.Summary = who + " pushed a commit"
 	case "reviewed":
 		switch e.ReviewState {
 		case "approved":
-			e.Summary = who + " aprobó los cambios"
+			e.Summary = who + " approved the changes"
 		case "changes_requested":
-			e.Summary = who + " solicitó cambios"
+			e.Summary = who + " requested changes"
 		default:
-			e.Summary = who + " revisó el código"
+			e.Summary = who + " reviewed the code"
 		}
 	case "line-commented":
-		e.Summary = who + " comentó una línea del diff"
+		e.Summary = who + " commented on a diff line"
 	case "cross-referenced":
 		if e.Target != "" {
-			e.Summary = who + " referenció desde " + e.Target
+			e.Summary = who + " referenced from " + e.Target
 		} else {
-			e.Summary = who + " añadió una referencia cruzada"
+			e.Summary = who + " added a cross-reference"
 		}
 	case "labeled":
-		e.Summary = who + " añadió la etiqueta " + e.Label
+		e.Summary = who + " added the label " + e.Label
 	case "unlabeled":
-		e.Summary = who + " quitó la etiqueta " + e.Label
+		e.Summary = who + " removed the label " + e.Label
 	case "closed":
 		if e.StateReason == "completed" || e.StateReason == "" {
-			e.Summary = who + " cerró como completado"
+			e.Summary = who + " closed as completed"
 		} else {
-			e.Summary = who + " cerró (" + e.StateReason + ")"
+			e.Summary = who + " closed (" + e.StateReason + ")"
 		}
 	case "reopened":
-		e.Summary = who + " reabrió"
+		e.Summary = who + " reopened"
 	case "merged":
-		e.Summary = who + " fusionó"
+		e.Summary = who + " merged"
 	case "assigned":
-		e.Summary = who + " fue asignado"
+		e.Summary = who + " was assigned"
 	case "unassigned":
-		e.Summary = who + " dejó de estar asignado"
+		e.Summary = who + " was unassigned"
 	case "review_requested":
-		e.Summary = who + " solicitó una revisión"
+		e.Summary = who + " requested a review"
 	case "review_request_removed":
-		e.Summary = who + " retiró la solicitud de revisión"
+		e.Summary = who + " removed the review request"
 	case "milestoned":
-		e.Summary = who + " asignó al hito " + e.Target
+		e.Summary = who + " added to the milestone " + e.Target
 	case "demilestoned":
-		e.Summary = who + " quitó del hito " + e.Target
+		e.Summary = who + " removed from the milestone " + e.Target
 	case "head_ref_force_pushed":
-		e.Summary = who + " forzó un push en la rama fuente"
+		e.Summary = who + " force-pushed to the source branch"
 	case "base_ref_force_pushed":
-		e.Summary = who + " forzó un push en la rama base"
+		e.Summary = who + " force-pushed to the base branch"
 	case "head_ref_deleted":
-		e.Summary = who + " eliminó la rama fuente"
+		e.Summary = who + " deleted the source branch"
 	case "head_ref_restored":
-		e.Summary = who + " restauró la rama fuente"
+		e.Summary = who + " restored the source branch"
 	case "converted_to_draft":
-		e.Summary = who + " convirtió a borrador"
+		e.Summary = who + " converted to draft"
 	case "ready_for_review":
-		e.Summary = who + " marcó listo para revisión"
+		e.Summary = who + " marked ready for review"
 	case "auto_merge_enabled":
-		e.Summary = who + " activó el auto-merge"
+		e.Summary = who + " enabled auto-merge"
 	case "auto_merge_disabled":
-		e.Summary = who + " desactivó el auto-merge"
+		e.Summary = who + " disabled auto-merge"
 	case "connected":
-		e.Summary = who + " vinculó con " + e.Target
+		e.Summary = who + " linked with " + e.Target
 	case "referenced":
-		e.Summary = who + " referenció este cambio desde un commit"
+		e.Summary = who + " referenced this change from a commit"
 	case "opened", "system":
-		e.Summary = who + " actualizó el estado"
+		e.Summary = who + " updated the state"
 	default:
 		e.Summary = who + ": " + e.Type
 	}

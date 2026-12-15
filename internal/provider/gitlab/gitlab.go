@@ -612,17 +612,17 @@ func (p *GitLabProvider) GetMRStatus(owner, repo string, number int) (*provider.
 func stateEventVerb(action string) string {
 	switch action {
 	case "opened":
-		return "abrió la solicitud de fusión"
+		return "opened the merge request"
 	case "closed":
-		return "cerró la solicitud de fusión"
+		return "closed the merge request"
 	case "reopened":
-		return "reabrió la solicitud de fusión"
+		return "reopened the merge request"
 	case "merged":
-		return "fusionó la solicitud de fusión"
+		return "merged the merge request"
 	case "approved":
-		return "aprobó los cambios"
+		return "approved the changes"
 	case "unapproved":
-		return "retiró su aprobación"
+		return "removed their approval"
 	default:
 		return ""
 	}

@@ -34,7 +34,7 @@ CREATE POLICY "Allow public read access" ON prs
 
 -- No UPDATE or DELETE policies - data is immutable once created
 
--- Tabla de karma por hash
+-- Karma table by hash
 CREATE TABLE IF NOT EXISTS karma (
     hash TEXT PRIMARY KEY,
     karma INTEGER NOT NULL DEFAULT 0,
@@ -53,7 +53,7 @@ CREATE POLICY "Allow public read karma" ON karma
     FOR SELECT
     USING (true);
 
--- Tabla de reportes por hash
+-- Reports table by hash
 CREATE TABLE IF NOT EXISTS reports (
     id BIGSERIAL PRIMARY KEY,
     hash TEXT NOT NULL,
@@ -75,7 +75,7 @@ CREATE POLICY "Allow public read reports" ON reports
     FOR SELECT
     USING (true);
 
--- Tabla de comentarios anónimos
+-- Anonymous comments table
 CREATE TABLE IF NOT EXISTS comments (
     id BIGSERIAL PRIMARY KEY,
     owner TEXT NOT NULL,
@@ -93,7 +93,7 @@ CREATE POLICY "Allow public read comments" ON comments
     FOR SELECT
     USING (true);
 
--- Tabla de autores de hilos anonimos (solo hash, para marcar OP)
+-- Anonymous thread authors table (hash only, to mark OP)
 CREATE TABLE IF NOT EXISTS thread_authors (
     kind TEXT NOT NULL,
     owner TEXT NOT NULL,

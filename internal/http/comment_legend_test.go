@@ -19,7 +19,7 @@ func TestFormatCommentLegend(t *testing.T) {
 		"[<img src=\"https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg\"",
 		"**lucky-walrus**",
 		"karma **1**",
-		"[Reportar](" + reportURL + ")",
+		"[Report](" + reportURL + ")",
 		github.CommentFootnote(),
 	} {
 		if !strings.Contains(got, want) {

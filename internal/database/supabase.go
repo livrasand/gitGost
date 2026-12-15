@@ -145,6 +145,15 @@ type ReportRecord struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type ThreadAuthorRecord struct {
+	Kind      string    `json:"kind"`
+	Owner     string    `json:"owner"`
+	Repo      string    `json:"repo"`
+	Number    int       `json:"number"`
+	Hash      string    `json:"hash"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 func NewSupabaseClient(url, key string) *SupabaseClient {
 	return &SupabaseClient{
 		URL: url,
@@ -410,6 +419,79 @@ func (c *SupabaseClient) GetKarma(ctx context.Context, hash string) (int, error)
 	}
 
 	return rows[0].Karma, nil
+}
+
+func (c *SupabaseClient) UpsertThreadAuthor(ctx context.Context, kind, owner, repo string, number int, hash string) error {
+	record := ThreadAuthorRecord{
+		Kind:      kind,
+		Owner:     owner,
+		Repo:      repo,
+		Number:    number,
+		Hash:      hash,
+		CreatedAt: time.Now(),
+	}
+
+	jsonData, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/rest/v1/thread_authors", c.URL)
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Prefer", "return=minimal,resolution=merge-duplicates")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("failed to upsert thread author: status %d", resp.StatusCode)
+	}
+
+	return nil
+}
+
+func (c *SupabaseClient) GetThreadAuthor(ctx context.Context, kind, owner, repo string, number int) (string, error) {
+	url := fmt.Sprintf("%s/rest/v1/thread_authors?select=hash&kind=eq.%s&owner=eq.%s&repo=eq.%s&number=eq.%d&limit=1",
+		c.URL, url.QueryEscape(kind), url.QueryEscape(owner), url.QueryEscape(repo), number)
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return "", err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("failed to get thread author: status %d", resp.StatusCode)
+	}
+
+	var rows []ThreadAuthorRecord
+	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
+		return "", err
+	}
+
+	if len(rows) == 0 {
+		return "", nil
+	}
+
+	return rows[0].Hash, nil
 }
 
 func (c *SupabaseClient) InsertReport(ctx context.Context, hash, ip string) error {

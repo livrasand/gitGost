@@ -1739,6 +1739,33 @@
             color: var(--fg-muted);
             margin-bottom: 0.25rem;
         }
+        .goster-avatar {
+            width: 26px;
+            height: 26px;
+            flex-shrink: 0;
+            border: 1px solid var(--border);
+            background: var(--bg-secondary);
+            color: var(--fg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.7rem;
+            font-weight: 600;
+            overflow: hidden;
+        }
+        .goster-avatar svg {
+            width: 26px !important;
+            height: 26px !important;
+            display: block;
+        }
+        .goster-op-badge {
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 0 0.3rem;
+            margin-left: 0.3rem;
+            font-size: 0.6rem;
+        }
 
         .bugs-filter-bar {
             display: flex;
@@ -4164,6 +4191,52 @@
             return `<a class="${classes}" href="/${encodeURIComponent(rv.provider)}/${encodeURIComponent(name)}" onclick="event.stopPropagation();">${escHtml(label || name)}</a>`;
         }
 
+        function gosterInfoFromBody(body) {
+            const m = String(body || '').match(/goster-([0-9a-f]{16})(?:\[\^1\])?(?: · ([a-z]+-[a-z]+))?(?: · (OP))?/);
+            if (!m) return null;
+            return { hash: m[1], alias: m[2] || ('goster-' + m[1].slice(0, 6)), isOP: !!m[3] };
+        }
+
+        function gosterAvatarHtml(info) {
+            return `<span class="goster-avatar" data-goster-hash="${escAttr(info.hash)}" title="${escAttr(info.alias)}">${escHtml(info.alias.charAt(0).toUpperCase())}</span>`;
+        }
+
+        function gosterBadgeHtml(info) {
+            return info && info.isOP ? ' <span class="goster-op-badge">OP</span>' : '';
+        }
+
+        let _boringAvatarsPromise = null;
+        const _boringAvatarCache = new Map();
+
+        function loadBoringAvatarRenderer() {
+            if (_boringAvatarsPromise) return _boringAvatarsPromise;
+            _boringAvatarsPromise = (async () => {
+                const ReactMod = await import('https://esm.sh/react@18.3.1');
+                const React = ReactMod.default || ReactMod;
+                const server = await import('https://esm.sh/react-dom@18.3.1/server?deps=react@18.3.1');
+                const mod = await import('https://esm.sh/boring-avatars@1.10.1?deps=react@18.3.1');
+                const Avatar = mod.default;
+                return (hash) => {
+                    if (!_boringAvatarCache.has(hash)) {
+                        const el = React.createElement(Avatar, { name: hash, size: 26, variant: 'beam', square: true });
+                        _boringAvatarCache.set(hash, server.renderToStaticMarkup(el));
+                    }
+                    return _boringAvatarCache.get(hash);
+                };
+            })();
+            return _boringAvatarsPromise;
+        }
+
+        function hydrateGosterAvatars(root) {
+            const nodes = (root || document).querySelectorAll('.goster-avatar[data-goster-hash]');
+            if (!nodes.length) return;
+            loadBoringAvatarRenderer().then((render) => {
+                nodes.forEach((n) => {
+                    try { n.innerHTML = render(n.dataset.gosterHash); } catch (e) {}
+                });
+            }).catch(() => {});
+        }
+
         function currentBranch() { return rv.branch || ''; }
 
         const BRANCH_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="none"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 8.25a2.75 2.75 0 1 0 0-5.5a2.75 2.75 0 0 0 0 5.5m0 0v7.5m0-7.5c0 2.9 2.35 5.25 5.25 5.25h2M7 15.75a2.75 2.75 0 1 0 0 5.5a2.75 2.75 0 0 0 0-5.5m7.25-2.25a2.75 2.75 0 1 0 5.5 0a2.75 2.75 0 0 0-5.5 0"/></svg>`;
@@ -5101,16 +5174,19 @@
                     const cAvatar = c.user?.avatar_url || c.author?.avatar_url || '';
                     const cDate   = new Date(c.created_at).toLocaleDateString('en', {year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
                     const cBody   = c.body || '';
+                    const gInfo   = gosterInfoFromBody(cBody);
                     const reactions = c.reactions || {};
                     const reactionHtml = renderReactions(reactions, c.id || num, 'comment');
                     const li = document.createElement('li');
                     li.className = 'comment-item';
                     li.innerHTML = `
-                        ${cAvatar
-                            ? `<img class="comment-avatar" src="${escAttr(cAvatar)}" />`
-                            : `<div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>`}
+                        ${gInfo
+                            ? gosterAvatarHtml(gInfo)
+                            : (cAvatar
+                                ? `<img class="comment-avatar" src="${escAttr(cAvatar)}" />`
+                                : `<div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>`)}
                         <div class="comment-bubble">
-                            <div class="comment-meta"><strong style="color:var(--fg);">${profileLink(cUser)}</strong> &middot; ${cDate}</div>
+                            <div class="comment-meta">${gInfo ? `<strong style="color:var(--fg);">${escHtml(gInfo.alias)}</strong>${gosterBadgeHtml(gInfo)}` : `<strong style="color:var(--fg);">${profileLink(cUser)}</strong>`} &middot; ${cDate}</div>
                             <div class="readme markdown-body" style="font-size:0.8rem;">${renderMd(cBody)}</div>
                             ${reactionHtml}
                             <div class="comment-reactions">
@@ -5120,6 +5196,7 @@
                     list.appendChild(li);
                 }
                 list.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+                hydrateGosterAvatars(list);
             } catch(e) {
                 const errMsg = escHtml((e && e.message) ? e.message : String(e));
                 if (list) list.innerHTML = `<li style="list-style:none;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.7rem;color:var(--accent);">error loading comments: ${errMsg}</li>`;
@@ -5836,11 +5913,12 @@
                     const cUser = c.author?.login || 'anonymous';
                     const cDate = c.createdAt ? new Date(c.createdAt).toLocaleDateString('en', {year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
                     const cBody = c.body || '';
+                    const gInfo = gosterInfoFromBody(cBody);
                     const answerBadge = c.isAnswer ? '<span class="disc-answer-badge">✓ answer</span>' : '';
                     return `<li class="comment-item">
-                        <div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>
+                        ${gInfo ? gosterAvatarHtml(gInfo) : `<div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>`}
                         <div class="comment-bubble">
-                            <div class="comment-meta"><strong style="color:var(--fg);">${profileLink(cUser)}</strong> ${answerBadge} · ${cDate}</div>
+                            <div class="comment-meta">${gInfo ? `<strong style="color:var(--fg);">${escHtml(gInfo.alias)}</strong>${gosterBadgeHtml(gInfo)}` : `<strong style="color:var(--fg);">${profileLink(cUser)}</strong>`} ${answerBadge} · ${cDate}</div>
                             <div class="readme markdown-body" style="font-size:0.8rem;">${renderMd(cBody)}</div>
                         </div>
                     </li>`;
@@ -5906,6 +5984,7 @@
                 panel.querySelectorAll('.issue-detail-body pre code, .comment-list pre code, .reply-section pre code').forEach(b => {
                     try { hljs.highlightElement(b); } catch(_) {}
                 });
+                hydrateGosterAvatars(panel);
             } catch(e) {
                 const safeMsg = escHtml((e && e.message != null) ? String(e.message) : String(e));
                 panel.innerHTML = `<div class="code-loading" style="color:var(--accent)">error: ${safeMsg}</div>`;
@@ -5946,13 +6025,15 @@
                 if (list) {
                     const li = document.createElement('li');
                     li.className = 'comment-item';
+                    const gInfo = data.hash ? { hash: data.hash, alias: data.alias || ('goster-' + data.hash.slice(0, 6)), isOP: !!data.is_op } : null;
                     li.innerHTML = `
-                        <div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>
+                        ${gInfo ? gosterAvatarHtml(gInfo) : `<div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>`}
                         <div class="comment-bubble">
-                            <div class="comment-meta">you · just now${data.hash ? ` · <span style="color:var(--accent)">${escHtml(data.hash)}</span>` : ''}</div>
+                            <div class="comment-meta">you · just now${gInfo ? ` · <span style="color:var(--accent)">${escHtml(gInfo.alias)}</span>${gosterBadgeHtml(gInfo)}` : ''}</div>
                              <div>${renderMd(commentBody)}</div>
                         </div>`;
                     list.appendChild(li);
+                    hydrateGosterAvatars(li);
                     li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 
@@ -7867,13 +7948,15 @@ async function loadWiki(page) {
                 if (list) {
                     const li = document.createElement('li');
                     li.className = 'comment-item';
+                    const gInfo = data.hash ? { hash: data.hash, alias: data.alias || ('goster-' + data.hash.slice(0, 6)), isOP: !!data.is_op } : null;
                     li.innerHTML = `
-                        <div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>
+                        ${gInfo ? gosterAvatarHtml(gInfo) : `<div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>`}
                         <div class="comment-bubble">
-                            <div class="comment-meta">you &middot; just now${data.hash ? ` &middot; <span style="color:var(--accent)">${escHtml(data.hash)}</span>` : ''}</div>
+                            <div class="comment-meta">you &middot; just now${gInfo ? ` &middot; <span style="color:var(--accent)">${escHtml(gInfo.alias)}</span>${gosterBadgeHtml(gInfo)}` : ''}</div>
                              <div>${renderMd(commentBody)}</div>
                         </div>`;
                     list.appendChild(li);
+                    hydrateGosterAvatars(li);
                     li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 

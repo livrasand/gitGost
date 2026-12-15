@@ -90,6 +90,21 @@ func isTimeout(err error) bool {
 	return false
 }
 
+func updateLegendKarma(body, hash string, karma int) string {
+	re := regexp.MustCompile(fmt.Sprintf(`(?m)goster-%s(\[\^1\])?(?: · (.+?))? · karma \(\d+\) · \[report\]\(([^)]+)\)`, regexp.QuoteMeta(hash)))
+	return re.ReplaceAllStringFunc(body, func(m string) string {
+		sub := re.FindStringSubmatch(m)
+		if len(sub) < 4 {
+			return m
+		}
+		mid := ""
+		if sub[2] != "" {
+			mid = " · " + sub[2]
+		}
+		return fmt.Sprintf("goster-%s%s%s · karma (%d) · [report](%s)", hash, sub[1], mid, karma, sub[3])
+	})
+}
+
 func UpdateCommentsKarmaByHash(hash string, karma int) error {
 	token := tokenpool.NextGitHubToken()
 	if token == "" {
@@ -135,8 +150,6 @@ func UpdateCommentsKarmaByHash(hash string, karma int) error {
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return err
 	}
-
-	re := regexp.MustCompile(fmt.Sprintf(`(?m)goster-%s · karma \(\d+\) · \[report\]\(([^)]+)\)`, regexp.QuoteMeta(hash)))
 
 	for _, item := range result.Items {
 		parts := strings.Split(item.RepositoryURL, "/")
@@ -189,12 +202,7 @@ func UpdateCommentsKarmaByHash(hash string, karma int) error {
 			if !strings.Contains(cmt.Body, hash) {
 				continue
 			}
-			link := "#"
-			if m := re.FindStringSubmatch(cmt.Body); len(m) == 2 {
-				link = m[1]
-			}
-			legend := fmt.Sprintf("goster-%s \u00b7 karma (%d) \u00b7 [report](%s)", hash, karma, link)
-			newBody := re.ReplaceAllString(cmt.Body, legend)
+			newBody := updateLegendKarma(cmt.Body, hash, karma)
 			if newBody == cmt.Body {
 				continue
 			}

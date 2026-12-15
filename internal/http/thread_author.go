@@ -21,6 +21,14 @@ var gosterNouns = []string{
 	"finch", "gecko", "hare", "ibis", "kestrel", "lemur", "mole", "mouse",
 }
 
+func gosterAvatarURL(hash string) string {
+	if hash == "" {
+		hash = "gitgost"
+	}
+	// Same avatar as the web UI (boring-avatars beam, square, default palette).
+	return "https://source.boringavatars.com/beam/24/" + hash + "?square&colors=92A1C6,146A7C,F0AB3D,C271B4,C20D90"
+}
+
 func gosterAlias(hash string) string {
 	if len(hash) < 4 {
 		return "anon-" + hash

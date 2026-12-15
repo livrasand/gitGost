@@ -921,6 +921,27 @@ type anonymousIssueRequest struct {
 	CaptchaToken string   `json:"captcha_token"`
 }
 
+type closeIssueRequest struct {
+	Reason       string `json:"reason"`       // "not_planned" or "duplicate"
+	DuplicateOf  int    `json:"duplicate_of"` // issue number when reason=duplicate
+	UserToken    string `json:"user_token"`
+	GitHubToken  string `json:"github_token,omitempty"`
+	CaptchaToken string `json:"captcha_token"`
+}
+
+type deleteIssueRequest struct {
+	UserToken    string `json:"user_token"`
+	GitHubToken  string `json:"github_token,omitempty"`
+	CaptchaToken string `json:"captcha_token"`
+}
+
+type deleteCommentRequest struct {
+	CommentURL   string `json:"comment_url"`
+	UserToken    string `json:"user_token"`
+	GitHubToken  string `json:"github_token,omitempty"`
+	CaptchaToken string `json:"captcha_token"`
+}
+
 type anonymousCommentRequest struct {
 	UserToken    string `json:"user_token"`
 	GitHubToken  string `json:"github_token"`
@@ -2467,7 +2488,219 @@ func formatCommentLegend(hash string, karma int, reportURL string, isOP bool) st
 	if isOP {
 		mid += " · OP"
 	}
-	return fmt.Sprintf("\n\n---\ngoster-%s[^1] · %s · karma (%d) · [report](%s)\n\n%s", hash, mid, karma, reportURL, github.CommentFootnote())
+	avatarURL := gosterAvatarURL(hash)
+	// Avatar (clickable) + identity on the same line so it renders next to the name.
+	return fmt.Sprintf(
+		"\n\n---\n[<img src=\"%s\" width=\"20\" height=\"20\" align=\"absmiddle\" alt=\"%s avatar\" />](https://gitgost.livrasand.com) `goster-%s`[^1] · **%s** · karma **%d** · [Reportar](%s)\n\n%s",
+		avatarURL, mid, hash, mid, karma, reportURL, github.CommentFootnote(),
+	)
+}
+
+func CloseAnonymousIssueHandler(c *gin.Context) {
+	if isPanicMode() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	if policyRejected(c, "issues") {
+		return
+	}
+
+	var req closeIssueRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
+		return
+	}
+
+	reason := strings.TrimSpace(strings.ToLower(req.Reason))
+	if reason == "" {
+		reason = "not_planned"
+	}
+	if reason != "not_planned" && reason != "duplicate" && reason != "completed" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "reason must be 'not_planned' or 'duplicate'"})
+		return
+	}
+	if reason == "duplicate" && req.DuplicateOf <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "duplicate_of is required when reason is 'duplicate'"})
+		return
+	}
+	if reason == "duplicate" && req.DuplicateOf == number {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "duplicate_of cannot be the same issue"})
+		return
+	}
+
+	userToken := strings.TrimSpace(req.UserToken)
+	if !isValidUserToken(userToken) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token is required"})
+		return
+	}
+	hash := deriveHash(owner, repo, number, userToken)
+	if !isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only the anonymous issue author can close this issue"})
+		return
+	}
+
+	prov := providerFromPath(c.Request.URL.Path)
+	if req.GitHubToken != "" {
+		if _, ok := prov.(*ghprovider.GitHubProvider); ok {
+			issueURL, err := github.CloseAnonymousIssueWithToken(owner, repo, number, reason, req.DuplicateOf, req.GitHubToken)
+			if err != nil && !strings.Contains(err.Error(), "issue closed but failed to add duplicate comment") {
+				utils.Log("Error closing issue: %v", err)
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			if err != nil {
+				utils.Log("Issue closed with warning: %v", err)
+			}
+			resp := gin.H{
+				"issue_url": issueURL,
+				"number":    number,
+				"state":     "closed",
+				"reason":    reason,
+				"hash":      hash,
+			}
+			if reason == "duplicate" {
+				resp["duplicate_of"] = req.DuplicateOf
+			}
+			c.JSON(http.StatusOK, resp)
+			return
+		}
+	}
+
+	if err := prov.CloseAnonymousIssue(owner, repo, number, reason, req.DuplicateOf); err != nil {
+		utils.Log("Error closing issue: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	resp := gin.H{
+		"number": number,
+		"state":  "closed",
+		"reason": reason,
+		"hash":   hash,
+	}
+	if reason == "duplicate" {
+		resp["duplicate_of"] = req.DuplicateOf
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func DeleteAnonymousIssueHandler(c *gin.Context) {
+	if isPanicMode() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	if policyRejected(c, "issues") {
+		return
+	}
+
+	var req deleteIssueRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
+		return
+	}
+
+	userToken := strings.TrimSpace(req.UserToken)
+	if !isValidUserToken(userToken) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token is required"})
+		return
+	}
+	hash := deriveHash(owner, repo, number, userToken)
+	if !isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only the anonymous issue author can delete this issue"})
+		return
+	}
+
+	prov := providerFromPath(c.Request.URL.Path)
+	if req.GitHubToken != "" {
+		if _, ok := prov.(*ghprovider.GitHubProvider); ok {
+			if err := github.DeleteAnonymousIssueWithToken(owner, repo, number, req.GitHubToken); err != nil {
+				utils.Log("Error deleting issue: %v", err)
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"number": number, "deleted": true, "hash": hash})
+			return
+		}
+	}
+
+	if err := prov.DeleteAnonymousIssue(owner, repo, number); err != nil {
+		utils.Log("Error deleting issue: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"number": number, "deleted": true, "hash": hash})
+}
+
+func DeleteAnonymousCommentHandler(c *gin.Context) {
+	if isPanicMode() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	if policyRejected(c, "comments") {
+		return
+	}
+
+	var req deleteCommentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
+		return
+	}
+	commentURL := strings.TrimSpace(req.CommentURL)
+	if commentURL == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "comment_url is required"})
+		return
+	}
+	userToken := strings.TrimSpace(req.UserToken)
+	if !isValidUserToken(userToken) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token is required"})
+		return
+	}
+
+	hash := deriveHash(owner, repo, number, userToken)
+	// Ownership is proven by the hash embedded in the comment body (checked by provider implementation).
+	prov := providerFromPath(c.Request.URL.Path)
+	if req.GitHubToken != "" {
+		if _, ok := prov.(*ghprovider.GitHubProvider); ok {
+			if err := github.DeleteAnonymousCommentWithToken(owner, repo, commentURL, hash, req.GitHubToken); err != nil {
+				utils.Log("Error deleting comment: %v", err)
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"deleted": true, "hash": hash})
+			return
+		}
+	}
+
+	if err := prov.DeleteAnonymousComment(owner, repo, number, commentURL, hash); err != nil {
+		utils.Log("Error deleting comment: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted": true, "hash": hash})
 }
 
 func CreateAnonymousCommentHandler(c *gin.Context) {

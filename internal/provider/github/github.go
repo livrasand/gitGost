@@ -97,6 +97,19 @@ func (p *GitHubProvider) CreateAnonymousDiscussionComment(owner, repo string, nu
 	return github.CreateAnonymousDiscussionComment(owner, repo, number, body)
 }
 
+func (p *GitHubProvider) CloseAnonymousIssue(owner, repo string, number int, reason string, duplicateOf int) error {
+	_, err := github.CloseAnonymousIssue(owner, repo, number, reason, duplicateOf)
+	return err
+}
+
+func (p *GitHubProvider) DeleteAnonymousIssue(owner, repo string, number int) error {
+	return github.DeleteAnonymousIssue(owner, repo, number)
+}
+
+func (p *GitHubProvider) DeleteAnonymousComment(owner, repo string, number int, commentURL string, expectedHash string) error {
+	return github.DeleteAnonymousComment(owner, repo, commentURL, expectedHash)
+}
+
 func (p *GitHubProvider) GetMRStatus(owner, repo string, number int) (*provider.MRStatus, error) {
 	state, title, comments, updatedAt, err := github.FetchPRInfo(owner, repo, number)
 	if err != nil {

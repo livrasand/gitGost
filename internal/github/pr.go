@@ -91,17 +91,12 @@ func isTimeout(err error) bool {
 }
 
 func updateLegendKarma(body, hash string, karma int) string {
-	re := regexp.MustCompile(fmt.Sprintf(`(?m)goster-%s(\[\^1\])?(?: · (.+?))? · karma \(\d+\) · \[report\]\(([^)]+)\)`, regexp.QuoteMeta(hash)))
+	re := regexp.MustCompile(fmt.Sprintf("(?m)`?goster-%s`?(\\[\\^1\\])?(?: · (.+?))? · karma (?:\\(\\d+\\)|\\*\\*\\d+\\*\\*) · \\[(?:report|Reportar)\\]\\(([^)]+)\\)", regexp.QuoteMeta(hash)))
 	return re.ReplaceAllStringFunc(body, func(m string) string {
-		sub := re.FindStringSubmatch(m)
-		if len(sub) < 4 {
-			return m
-		}
-		mid := ""
-		if sub[2] != "" {
-			mid = " · " + sub[2]
-		}
-		return fmt.Sprintf("goster-%s%s%s · karma (%d) · [report](%s)", hash, sub[1], mid, karma, sub[3])
+		// Preserve the full matched legend (including avatar/formatting) and only swap the karma value.
+		m = regexp.MustCompile(`karma \(\d+\)`).ReplaceAllString(m, fmt.Sprintf("karma (%d)", karma))
+		m = regexp.MustCompile(`karma \*\*\d+\*\*`).ReplaceAllString(m, fmt.Sprintf("karma **%d**", karma))
+		return m
 	})
 }
 
@@ -387,6 +382,242 @@ func CreateAnonymousIssueWithToken(owner, repo, title, body string, labels []str
 	}
 
 	return result.HTMLURL, result.Number, nil
+}
+
+func CloseAnonymousIssue(owner, repo string, number int, reason string, duplicateOf int) (string, error) {
+	return CloseAnonymousIssueWithToken(owner, repo, number, reason, duplicateOf, "")
+}
+
+func CloseAnonymousIssueWithToken(owner, repo string, number int, reason string, duplicateOf int, token string) (string, error) {
+	token = resolveGitHubToken(token)
+	if token == "" {
+		return "", fmt.Errorf("GITHUB_TOKEN not set")
+	}
+
+	stateReason := "not_planned"
+	switch strings.TrimSpace(strings.ToLower(reason)) {
+	case "not_planned", "not planned", "not-planned":
+		stateReason = "not_planned"
+	case "duplicate":
+		stateReason = "duplicate"
+	case "completed":
+		stateReason = "completed"
+	default:
+		return "", fmt.Errorf("invalid close reason: must be not_planned or duplicate")
+	}
+
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d", owner, repo, number)
+	payload := map[string]any{"state": "closed", "state_reason": stateReason}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequest("PATCH", apiURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "gitGost")
+
+	resp, err := githubDo(req, token)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		var errResp map[string]interface{}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return "", fmt.Errorf("failed to close issue: %s", resp.Status)
+	}
+
+	var result struct {
+		HTMLURL string `json:"html_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+
+	if stateReason == "duplicate" && duplicateOf > 0 {
+		note := fmt.Sprintf("Closed as duplicate of #%d via gitGost.%s", duplicateOf, AnonNotice())
+		if _, err := CreateAnonymousCommentWithToken(owner, repo, number, note, token); err != nil {
+			// Closing already succeeded; surface a soft warning by returning URL and no hard error.
+			// Caller can log the comment failure.
+			return result.HTMLURL, fmt.Errorf("issue closed but failed to add duplicate comment: %w", err)
+		}
+	}
+
+	return result.HTMLURL, nil
+}
+
+func DeleteAnonymousIssue(owner, repo string, number int) error {
+	return DeleteAnonymousIssueWithToken(owner, repo, number, "")
+}
+
+// DeleteAnonymousIssueWithToken attempts to delete a GitHub issue via GraphQL.
+// GitHub only allows issue deletion for users with admin/maintain permissions on the repo;
+// with a typical service token this may fail. We return a clear error in that case.
+func DeleteAnonymousIssueWithToken(owner, repo string, number int, token string) error {
+	token = resolveGitHubToken(token)
+	if token == "" {
+		return fmt.Errorf("GITHUB_TOKEN not set")
+	}
+
+	// First fetch node ID.
+	idQuery := fmt.Sprintf(`{"query":"query{repository(owner:\"%s\",name:\"%s\"){issue(number:%d){id}}}"}`,
+		escapeGraphQLString(owner), escapeGraphQLString(repo), number)
+	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewBufferString(idQuery))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "gitGost")
+	resp, err := githubDo(req, token)
+	if err != nil {
+		return err
+	}
+	var idResp struct {
+		Data struct {
+			Repository struct {
+				Issue struct {
+					ID string `json:"id"`
+				} `json:"issue"`
+			} `json:"repository"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&idResp)
+	resp.Body.Close()
+	if len(idResp.Errors) > 0 {
+		return fmt.Errorf("failed to lookup issue: %s", idResp.Errors[0].Message)
+	}
+	issueID := idResp.Data.Repository.Issue.ID
+	if issueID == "" {
+		return fmt.Errorf("issue not found")
+	}
+
+	delQuery := fmt.Sprintf(`{"query":"mutation{deleteIssue(input:{issueId:\"%s\"}){clientMutationId}}"}`,
+		escapeGraphQLString(issueID))
+	dreq, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewBufferString(delQuery))
+	if err != nil {
+		return err
+	}
+	dreq.Header.Set("Content-Type", "application/json")
+	dreq.Header.Set("Accept", "application/vnd.github+json")
+	dreq.Header.Set("User-Agent", "gitGost")
+	dresp, err := githubDo(dreq, token)
+	if err != nil {
+		return err
+	}
+	var delResp struct {
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	_ = json.NewDecoder(dresp.Body).Decode(&delResp)
+	dresp.Body.Close()
+	if len(delResp.Errors) > 0 {
+		msg := delResp.Errors[0].Message
+		if strings.Contains(strings.ToLower(msg), "permission") || strings.Contains(strings.ToLower(msg), "not authorized") || strings.Contains(strings.ToLower(msg), "resource not accessible") {
+			return fmt.Errorf("GitHub does not allow deleting this issue with the configured token (admin permission required). You can close it instead")
+		}
+		return fmt.Errorf("failed to delete issue: %s", msg)
+	}
+	return nil
+}
+
+func DeleteAnonymousComment(owner, repo string, commentURL string, expectedHash string) error {
+	return DeleteAnonymousCommentWithToken(owner, repo, commentURL, expectedHash, "")
+}
+
+func DeleteAnonymousCommentWithToken(owner, repo string, commentURL string, expectedHash string, token string) error {
+	token = resolveGitHubToken(token)
+	if token == "" {
+		return fmt.Errorf("GITHUB_TOKEN not set")
+	}
+
+	commentID, err := extractGitHubCommentID(commentURL)
+	if err != nil {
+		return err
+	}
+
+	// Fetch comment and verify ownership hash is present.
+	getURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/comments/%d", owner, repo, commentID)
+	greq, err := http.NewRequest("GET", getURL, nil)
+	if err != nil {
+		return err
+	}
+	greq.Header.Set("Accept", "application/vnd.github+json")
+	greq.Header.Set("User-Agent", "gitGost")
+	gresp, err := githubDo(greq, token)
+	if err != nil {
+		return err
+	}
+	var comment struct {
+		Body string `json:"body"`
+	}
+	_ = json.NewDecoder(gresp.Body).Decode(&comment)
+	gresp.Body.Close()
+	if gresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to fetch comment: %s", gresp.Status)
+	}
+	if expectedHash == "" || !strings.Contains(comment.Body, "goster-"+expectedHash) {
+		return fmt.Errorf("comment does not belong to the provided token")
+	}
+
+	delURL := getURL
+	dreq, err := http.NewRequest("DELETE", delURL, nil)
+	if err != nil {
+		return err
+	}
+	dreq.Header.Set("Accept", "application/vnd.github+json")
+	dreq.Header.Set("User-Agent", "gitGost")
+	dresp, err := githubDo(dreq, token)
+	if err != nil {
+		return err
+	}
+	dresp.Body.Close()
+	if dresp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("failed to delete comment: %s", dresp.Status)
+	}
+	return nil
+}
+
+func extractGitHubCommentID(commentURL string) (int64, error) {
+	// Supports ...#issuecomment-123456 and .../issues/comments/123456
+	u := strings.TrimSpace(commentURL)
+	if u == "" {
+		return 0, fmt.Errorf("comment_url is required")
+	}
+	if idx := strings.Index(u, "#issuecomment-"); idx >= 0 {
+		idStr := u[idx+len("#issuecomment-"):]
+		idStr = strings.TrimSpace(idStr)
+		id, err := strconv.ParseInt(idStr, 10, 64)
+		if err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	// Try trailing numeric segment
+	parts := strings.Split(strings.TrimRight(u, "/"), "/")
+	if len(parts) > 0 {
+		last := parts[len(parts)-1]
+		last = strings.TrimSpace(last)
+		if id, err := strconv.ParseInt(last, 10, 64); err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("invalid GitHub comment URL")
+}
+
+func escapeGraphQLString(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "\"", "\\\"")
+	s = strings.ReplaceAll(s, "\n", "\\n")
+	return s
 }
 
 func CreateAnonymousComment(owner, repo string, number int, body string) (string, error) {

@@ -16,7 +16,7 @@ func TestFormatCommentLegend(t *testing.T) {
 
 	for _, want := range []string{
 		"\n\n---\n",
-		"[<img src=\"https://source.boringavatars.com/beam/24/" + hash + "?square&colors=92A1C6,146A7C,F0AB3D,C271B4,C20D90\"",
+		"[<img src=\"https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg\"",
 		"**lucky-walrus**",
 		"karma **1**",
 		"[Reportar](" + reportURL + ")",

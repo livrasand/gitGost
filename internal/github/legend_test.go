@@ -35,7 +35,7 @@ func TestUpdateLegendKarma(t *testing.T) {
 	}
 
 	// New format: avatar + bold alias + bold karma + "Reportar".
-	avatar := "https://source.boringavatars.com/beam/24/" + hash + "?square&colors=92A1C6,146A7C,F0AB3D,C271B4,C20D90"
+	avatar := "https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg"
 	newFmt := "hola\n\n---\n[<img src=\"" + avatar + "\" width=\"24\" height=\"24\" align=\"left\" alt=\"lucky-walrus avatar\" />](https://gitgost.livrasand.com)\n\n" +
 		"`goster-" + hash + "`[^1] · **lucky-walrus · OP** · karma **3** · [Reportar](" + url + ")\n\n[^1]: pie"
 	got = updateLegendKarma(newFmt, hash, 9)
@@ -46,5 +46,12 @@ func TestUpdateLegendKarma(t *testing.T) {
 	}
 	if strings.Contains(got, "karma **3**") {
 		t.Fatalf("karma not updated in new format: %q", got)
+	}
+
+	// Migrate broken third-party avatar URL to our own endpoint.
+	broken := strings.ReplaceAll(newFmt, avatar, "https://source.boringavatars.com/beam/24/"+hash+"?square&colors=92A1C6,146A7C,F0AB3D,C271B4,C20D90")
+	got = updateLegendKarma(broken, hash, 9)
+	if !strings.Contains(got, "src=\""+avatar+"\"") || strings.Contains(got, "source.boringavatars.com") {
+		t.Fatalf("avatar URL not migrated: %q", got)
 	}
 }

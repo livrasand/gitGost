@@ -369,6 +369,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 		api.GET("/gh-camo/*path", proxyLimiter(), GitHubCamoProxyHandler)
 		api.GET("/gh-img/*path", proxyLimiter(), GitHubImagesProxyHandler)
 		api.GET("/gh-avatar/*path", proxyLimiter(), GitHubAvatarProxyHandler)
+		api.GET("/avatar/beam/:hash", GosterAvatarHandler)
 		api.GET("/blame/:provider/:owner/:repo", proxyLimiter(), BlameHandler)
 		api.GET("/file-history/:provider/:owner/:repo", proxyLimiter(), FileHistoryHandler)
 		api.GET("/release-asset/:provider/:owner/:repo", proxyLimiter(), ReleaseAssetDownloadHandler)

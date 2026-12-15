@@ -625,6 +625,139 @@ func (c *Client) CreateAnonymousDiscussionComment(owner, repo string, number int
 	return "", fmt.Errorf("%s does not support GitHub-style Discussions", strings.ToLower(c.name))
 }
 
+func (c *Client) CloseAnonymousIssue(owner, repo string, number int, reason string, duplicateOf int) error {
+	if c.token() == "" {
+		return fmt.Errorf("%s not set", c.tokenEnv)
+	}
+	payload := map[string]any{"state": "closed"}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest("PATCH", c.repoPath(owner, repo)+"/issues/"+strconv.Itoa(number), bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	c.authHeader(req)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("failed to close %s issue: %s", c.name, resp.Status)
+	}
+
+	note := ""
+	switch strings.TrimSpace(strings.ToLower(reason)) {
+	case "duplicate":
+		if duplicateOf > 0 {
+			note = fmt.Sprintf("Closed as duplicate of #%d via gitGost.%s", duplicateOf, github.AnonNotice())
+		} else {
+			note = fmt.Sprintf("Closed as duplicate via gitGost.%s", github.AnonNotice())
+		}
+	case "not_planned", "not planned", "not-planned", "":
+		note = fmt.Sprintf("Closed as not planned via gitGost.%s", github.AnonNotice())
+	case "completed":
+		note = fmt.Sprintf("Closed as completed via gitGost.%s", github.AnonNotice())
+	default:
+		return fmt.Errorf("invalid close reason: must be not_planned or duplicate")
+	}
+	if note != "" {
+		_, _ = c.CreateAnonymousComment(owner, repo, number, note)
+	}
+	return nil
+}
+
+func (c *Client) DeleteAnonymousIssue(owner, repo string, number int) error {
+	if c.token() == "" {
+		return fmt.Errorf("%s not set", c.tokenEnv)
+	}
+	req, err := http.NewRequest("DELETE", c.repoPath(owner, repo)+"/issues/"+strconv.Itoa(number), nil)
+	if err != nil {
+		return err
+	}
+	c.authHeader(req)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to delete %s issue: %s", c.name, resp.Status)
+	}
+	return nil
+}
+
+func (c *Client) DeleteAnonymousComment(owner, repo string, number int, commentURL string, expectedHash string) error {
+	if c.token() == "" {
+		return fmt.Errorf("%s not set", c.tokenEnv)
+	}
+	commentID, err := extractForgeCommentID(commentURL)
+	if err != nil {
+		return err
+	}
+	// Fetch to verify ownership.
+	getURL := c.repoPath(owner, repo) + "/issues/comments/" + strconv.FormatInt(commentID, 10)
+	greq, err := http.NewRequest("GET", getURL, nil)
+	if err != nil {
+		return err
+	}
+	c.authHeader(greq)
+	gresp, err := httpClient.Do(greq)
+	if err != nil {
+		return err
+	}
+	var comment struct {
+		Body string `json:"body"`
+	}
+	_ = json.NewDecoder(gresp.Body).Decode(&comment)
+	gresp.Body.Close()
+	if gresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to fetch %s comment: %s", c.name, gresp.Status)
+	}
+	if expectedHash == "" || !strings.Contains(comment.Body, "goster-"+expectedHash) {
+		return fmt.Errorf("comment does not belong to the provided token")
+	}
+
+	dreq, err := http.NewRequest("DELETE", getURL, nil)
+	if err != nil {
+		return err
+	}
+	c.authHeader(dreq)
+	dresp, err := httpClient.Do(dreq)
+	if err != nil {
+		return err
+	}
+	dresp.Body.Close()
+	if dresp.StatusCode != http.StatusNoContent && dresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to delete %s comment: %s", c.name, dresp.Status)
+	}
+	return nil
+}
+
+func extractForgeCommentID(commentURL string) (int64, error) {
+	u := strings.TrimSpace(commentURL)
+	if u == "" {
+		return 0, fmt.Errorf("comment_url is required")
+	}
+	if idx := strings.Index(u, "#issuecomment-"); idx >= 0 {
+		idStr := strings.TrimSpace(u[idx+len("#issuecomment-"):])
+		if id, err := strconv.ParseInt(idStr, 10, 64); err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	parts := strings.Split(strings.TrimRight(u, "/"), "/")
+	if len(parts) > 0 {
+		last := strings.TrimSpace(parts[len(parts)-1])
+		if id, err := strconv.ParseInt(last, 10, 64); err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("invalid comment URL")
+}
+
 func (c *Client) GetMRStatus(owner, repo string, number int) (*provider.MRStatus, error) {
 	if c.token() == "" {
 		return nil, fmt.Errorf("%s not set", c.tokenEnv)

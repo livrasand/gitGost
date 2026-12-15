@@ -2,7 +2,6 @@ package http
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,30 +14,28 @@ func TestFormatCommentLegend(t *testing.T) {
 	reportURL := "https://gitgost.livrasand.com/v1/moderation/report?hash=" + hash
 	got := formatCommentLegend(hash, 1, reportURL, false)
 
-	expectedHeader := fmt.Sprintf("\n\n---\ngoster-%s[^1] · lucky-walrus · karma (1) · [report](%s)\n\n", hash, reportURL)
-	if !strings.HasPrefix(got, expectedHeader) {
-		t.Fatalf("formatCommentLegend prefix mismatch:\ngot:  %q\nwant prefix: %q", got, expectedHeader)
-	}
-	if !strings.HasSuffix(got, github.CommentFootnote()) {
-		t.Fatalf("formatCommentLegend missing CommentFootnote:\ngot: %q", got)
+	for _, want := range []string{
+		"\n\n---\n",
+		"[<img src=\"https://source.boringavatars.com/beam/24/" + hash + "?square&colors=92A1C6,146A7C,F0AB3D,C271B4,C20D90\"",
+		"**lucky-walrus**",
+		"karma **1**",
+		"[Reportar](" + reportURL + ")",
+		github.CommentFootnote(),
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("formatCommentLegend missing %q:\ngot: %q", want, got)
+		}
 	}
 
 	opGot := formatCommentLegend(hash, 1, reportURL, true)
-	if !strings.Contains(opGot, "goster-"+hash+"[^1] · lucky-walrus · OP · karma (1)") {
+	if !strings.Contains(opGot, "**lucky-walrus · OP**") {
 		t.Fatalf("OP legend missing OP mark: %q", opGot)
 	}
 
-	re := regexp.MustCompile(fmt.Sprintf(`(?m)goster-%s(\[\^1\])?(?: · (.+?))? · karma \(\d+\) · \[report\]\(([^)]+)\)`, regexp.QuoteMeta(hash)))
-	updated := re.ReplaceAllStringFunc(got, func(m string) string {
-		sub := re.FindStringSubmatch(m)
-		mid := ""
-		if sub[2] != "" {
-			mid = " · " + sub[2]
-		}
-		return fmt.Sprintf("goster-%s%s%s · karma (0) · [report](%s)", hash, sub[1], mid, sub[3])
-	})
-	if !strings.Contains(updated, "[^1] · lucky-walrus · karma (0)") {
-		t.Fatalf("expected footnote ref and alias preserved with karma 0, got: %q", updated)
+	re := regexp.MustCompile(`karma \*\*(\d+)\*\*`)
+	updated := re.ReplaceAllString(got, "karma **0**")
+	if !strings.Contains(updated, "`goster-"+hash+"`[^1] · **lucky-walrus** · karma **0**") {
+		t.Fatalf("expected identity preserved with karma 0, got: %q", updated)
 	}
 	if !strings.Contains(updated, github.CommentFootnote()) {
 		t.Fatalf("expected CommentFootnote to be preserved after karma update, got: %q", updated)

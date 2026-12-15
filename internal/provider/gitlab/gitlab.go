@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -686,4 +687,145 @@ func (p *GitLabProvider) IsRepoVerified(owner, repo string) bool {
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
+}
+
+func (p *GitLabProvider) CloseAnonymousIssue(owner, repo string, number int, reason string, duplicateOf int) error {
+	t := token()
+	if t == "" {
+		return fmt.Errorf("GITLAB_TOKEN not set")
+	}
+	payload := map[string]any{"state_event": "close"}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%d", projectID(owner, repo), number)
+	req, err := http.NewRequest("PUT", apiURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	authHeader(req)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to close GitLab issue: %s", resp.Status)
+	}
+
+	note := ""
+	switch strings.TrimSpace(strings.ToLower(reason)) {
+	case "duplicate":
+		if duplicateOf > 0 {
+			note = fmt.Sprintf("Closed as duplicate of #%d via gitGost.%s", duplicateOf, github.AnonNotice())
+		} else {
+			note = fmt.Sprintf("Closed as duplicate via gitGost.%s", github.AnonNotice())
+		}
+	case "not_planned", "not planned", "not-planned", "":
+		note = fmt.Sprintf("Closed as not planned via gitGost.%s", github.AnonNotice())
+	case "completed":
+		note = fmt.Sprintf("Closed as completed via gitGost.%s", github.AnonNotice())
+	default:
+		return fmt.Errorf("invalid close reason: must be not_planned or duplicate")
+	}
+	if note != "" {
+		_, _ = p.CreateAnonymousComment(owner, repo, number, note)
+	}
+	return nil
+}
+
+func (p *GitLabProvider) DeleteAnonymousIssue(owner, repo string, number int) error {
+	t := token()
+	if t == "" {
+		return fmt.Errorf("GITLAB_TOKEN not set")
+	}
+	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%d", projectID(owner, repo), number)
+	req, err := http.NewRequest("DELETE", apiURL, nil)
+	if err != nil {
+		return err
+	}
+	authHeader(req)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		_ = b
+		return fmt.Errorf("failed to delete GitLab issue: %s", resp.Status)
+	}
+	return nil
+}
+
+func (p *GitLabProvider) DeleteAnonymousComment(owner, repo string, number int, commentURL string, expectedHash string) error {
+	t := token()
+	if t == "" {
+		return fmt.Errorf("GITLAB_TOKEN not set")
+	}
+	noteID, err := extractGitLabNoteID(commentURL)
+	if err != nil {
+		return err
+	}
+	// Fetch note to verify hash ownership.
+	getURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%d/notes/%d", projectID(owner, repo), number, noteID)
+	greq, err := http.NewRequest("GET", getURL, nil)
+	if err != nil {
+		return err
+	}
+	authHeader(greq)
+	gresp, err := httpClient.Do(greq)
+	if err != nil {
+		return err
+	}
+	var note struct {
+		Body string `json:"body"`
+	}
+	_ = json.NewDecoder(gresp.Body).Decode(&note)
+	gresp.Body.Close()
+	if gresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to fetch GitLab note: %s", gresp.Status)
+	}
+	if expectedHash == "" || !strings.Contains(note.Body, "goster-"+expectedHash) {
+		return fmt.Errorf("comment does not belong to the provided token")
+	}
+
+	dreq, err := http.NewRequest("DELETE", getURL, nil)
+	if err != nil {
+		return err
+	}
+	authHeader(dreq)
+	dresp, err := httpClient.Do(dreq)
+	if err != nil {
+		return err
+	}
+	dresp.Body.Close()
+	if dresp.StatusCode != http.StatusNoContent && dresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to delete GitLab comment: %s", dresp.Status)
+	}
+	return nil
+}
+
+func extractGitLabNoteID(commentURL string) (int64, error) {
+	u := strings.TrimSpace(commentURL)
+	if u == "" {
+		return 0, fmt.Errorf("comment_url is required")
+	}
+	// web url: ...#note_12345
+	if idx := strings.Index(u, "#note_"); idx >= 0 {
+		idStr := strings.TrimSpace(u[idx+len("#note_"):])
+		if id, err := strconv.ParseInt(idStr, 10, 64); err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	parts := strings.Split(strings.TrimRight(u, "/"), "/")
+	if len(parts) > 0 {
+		last := strings.TrimSpace(parts[len(parts)-1])
+		if id, err := strconv.ParseInt(last, 10, 64); err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("invalid GitLab comment URL")
 }

@@ -5071,7 +5071,7 @@
                                     <div class="reply-preview readme" id="preview-${replyId}" hidden></div>
 
                                     <div class="reply-footer">
-                                        <input class="reply-token" id="${tokenId}" type="text" placeholder="token (optional)" />
+                                        <input class="reply-token" id="${tokenId}" type="text" placeholder="token (optional)" value="${escAttr(getStoredCommentToken())}" />
                                         <span class="reply-status" id="${statusId}"></span>
                                         <button class="reply-send-btn" onclick="submitIssueComment('${escJsStr(rv.provider)}','${escJsStr(rv.owner)}','${escJsStr(rv.repo)}',${escJsStr(num)},'${escJsStr(replyId)}','${escJsStr(tokenId)}','${escJsStr(statusId)}','${escJsStr(listId)}','${escJsStr(captchaId)}')" title="Send">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -5110,6 +5110,31 @@
                                 <button id="issue-ntfy-copy-${num}" onclick="copyIssueNtfyTopic('${num}')" style="padding:0.25rem 0.5rem;background:transparent;border:1px solid var(--border);color:var(--fg);font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;font-size:0.68rem;border-radius: 0;">Copy</button>
                             </div>
                             <div id="issue-ntfy-err-${num}" style="display:none;margin-top:0.35rem;font-size:0.68rem;color:var(--accent);"></div>
+                        </div>
+                        ${(state === 'open' || state === 'opened') ? `
+                        <div style="border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.25rem;">
+                            <div class="ds-label">close issue</div>
+                            <div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.35rem;">
+                                <input id="issue-close-token-${num}" type="password" placeholder="issue token (required)" value="${escAttr(getStoredCommentToken())}" style="width:100%;padding:0.35rem 0.5rem;background:var(--bg);border:1px solid var(--border);color:var(--fg);font-size:0.68rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
+                                <select id="issue-close-reason-${num}" onchange="toggleIssueCloseDuplicate(${escJsStr(num)})" style="width:100%;padding:0.35rem 0.5rem;background:var(--bg);border:1px solid var(--border);color:var(--fg);font-size:0.68rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">
+                                    <option value="not_planned">Close as not planned</option>
+                                    <option value="duplicate">Close as duplicate</option>
+                                </select>
+                                <input id="issue-close-dup-${num}" type="number" min="1" placeholder="Duplicate of issue #"
+                                    style="display:none;width:100%;padding:0.35rem 0.5rem;background:var(--bg);border:1px solid var(--border);color:var(--fg);font-size:0.68rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
+                                <button id="issue-close-btn-${num}" onclick="submitIssueClose(${escJsStr(num)})" style="padding:0.35rem 0.55rem;background:transparent;border:1px solid #8b949e;color:#c9d1d9;font-size:0.68rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;cursor:pointer;text-align:left;">Close issue</button>
+                                <div id="issue-close-status-${num}" style="font-size:0.66rem;color:var(--fg-muted);min-height:1em;"></div>
+                            </div>
+                            <div style="font-size:0.62rem;color:var(--fg-muted);margin-top:0.4rem;line-height:1.4;">Only the original anonymous issue token can close this issue.</div>
+                        </div>` : ''}
+                        <div style="border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.25rem;">
+                            <div class="ds-label">delete issue</div>
+                            <div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.35rem;">
+                                ${(state === 'open' || state === 'opened') ? '' : `<input id="issue-close-token-${num}" type="password" placeholder="issue token (required)" value="${escAttr(getStoredCommentToken())}" style="width:100%;padding:0.35rem 0.5rem;background:var(--bg);border:1px solid var(--border);color:var(--fg);font-size:0.68rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />`}
+                                <button id="issue-delete-btn-${num}" onclick="submitIssueDelete(${escJsStr(num)})" style="padding:0.35rem 0.55rem;background:transparent;border:1px solid #f85149;color:#f85149;font-size:0.68rem;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;cursor:pointer;text-align:left;">Delete issue</button>
+                                <div id="issue-delete-status-${num}" style="font-size:0.66rem;color:var(--fg-muted);min-height:1em;"></div>
+                            </div>
+                            <div style="font-size:0.62rem;color:var(--fg-muted);margin-top:0.4rem;line-height:1.4;">Uses the anonymous issue token. On GitHub, issue deletion may require repo admin permissions; closing may be the only option.</div>
                         </div>
                     </div>
                 </div>`;
@@ -5177,6 +5202,8 @@
                     const gInfo   = gosterInfoFromBody(cBody);
                     const reactions = c.reactions || {};
                     const reactionHtml = renderReactions(reactions, c.id || num, 'comment');
+                    const commentUrl = c.html_url || c.web_url || (rv.provider === 'gl' && c.id ? `https://gitlab.com/${rv.owner}/${rv.repo}/-/issues/${num}#note_${c.id}` : '');
+                    const canDelete = !!(gInfo && commentUrl);
                     const li = document.createElement('li');
                     li.className = 'comment-item';
                     li.innerHTML = `
@@ -5186,7 +5213,7 @@
                                 ? `<img class="comment-avatar" src="${escAttr(cAvatar)}" />`
                                 : `<div class="reply-avatar"><img src="/assets/logos/noun-anonymous-6758229.svg" width="16" height="16" style="display:block;" /></div>`)}
                         <div class="comment-bubble">
-                            <div class="comment-meta">${gInfo ? `<strong style="color:var(--fg);">${escHtml(gInfo.alias)}</strong>${gosterBadgeHtml(gInfo)}` : `<strong style="color:var(--fg);">${profileLink(cUser)}</strong>`} &middot; ${cDate}</div>
+                            <div class="comment-meta">${gInfo ? `<strong style="color:var(--fg);">${escHtml(gInfo.alias)}</strong>${gosterBadgeHtml(gInfo)}` : `<strong style="color:var(--fg);">${profileLink(cUser)}</strong>`} &middot; ${cDate}${canDelete ? ` &middot; <button onclick="deleteAnonymousIssueComment(${escJsStr(num)}, '${escJsStr(commentUrl)}', this)" style="background:none;border:none;color:var(--fg-muted);font:inherit;font-size:0.65rem;cursor:pointer;padding:0;text-decoration:underline;">delete</button>` : ''}</div>
                             <div class="readme markdown-body" style="font-size:0.8rem;">${renderMd(cBody)}</div>
                             ${reactionHtml}
                             <div class="comment-reactions">
@@ -5621,6 +5648,7 @@
                 const data = await res.json();
                 if (statusEl) statusEl.textContent = 'Created';
                 closeBugModal();
+                if (data.user_token) storeCommentToken(data.user_token);
                 if (data.issue_url) {
                     const parts = [`Issue: ${data.issue_url}`];
                     if (data.hash) parts.push(`Hash: ${data.hash}`);
@@ -5950,7 +5978,7 @@
                                         <textarea class="reply-textarea" id="${replyId}" placeholder="Reply..."></textarea>
     
                                         <div class="reply-footer">
-                                            <input class="reply-token" id="${tokenId}" type="text" placeholder="token (optional)" />
+                                            <input class="reply-token" id="${tokenId}" type="text" placeholder="token (optional)" value="${escAttr(getStoredCommentToken())}" />
                                             <span class="reply-status" id="${statusId}"></span>
                                             <button class="reply-send-btn" onclick="submitDiscussionComment('${escJsStr(rv.owner)}','${escJsStr(rv.repo)}',${num},'${replyId}','${tokenId}','${statusId}','${captchaId}')" title="Send">
                                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -6000,7 +6028,7 @@
             const btn = textarea?.closest('.reply-box')?.querySelector('.reply-send-btn');
             if (btn) btn.disabled = true;
             if (statusEl) statusEl.textContent = 'sending...';
-            const savedToken = sessionStorage.getItem('comment_token') || '';
+            const savedToken = getStoredCommentToken();
             const payload = { body };
             const manualToken = tokenEl?.value.trim();
             const useToken = manualToken || savedToken;
@@ -6037,8 +6065,12 @@
                     li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 
-                if (data.hash && !sessionStorage.getItem('comment_token')) {
+                if (data.user_token) storeCommentToken(data.user_token);
+                if (data.hash && !getStoredCommentToken()) {
                     showHashSaveModal(data.hash, data.user_token);
+                } else if (data.hash && data.user_token) {
+                    // keep inputs in sync silently
+                    document.querySelectorAll('.reply-token').forEach(el => { if (!el.value) el.value = data.user_token; });
                 }
             } catch(e) {
                 if (statusEl) statusEl.textContent = 'error: ' + e.message;
@@ -7907,6 +7939,22 @@ async function loadWiki(page) {
             }
         }
 
+        function getStoredCommentToken() {
+            try {
+                return sessionStorage.getItem('comment_token')
+                    || localStorage.getItem('gitgost_comment_token')
+                    || '';
+            } catch (_) { return ''; }
+        }
+
+        function storeCommentToken(token) {
+            if (!token) return;
+            try {
+                sessionStorage.setItem('comment_token', token);
+                localStorage.setItem('gitgost_comment_token', token);
+            } catch (_) {}
+        }
+
         function resetCaptchaWidget(captchaId) {
             const w = document.getElementById(captchaId);
             if (!w) return;
@@ -7915,6 +7963,127 @@ async function loadWiki(page) {
             w.sessionSignature = null;
             if (typeof w.render === 'function') w.render();
             if (typeof w.initSession === 'function') w.initSession();
+        }
+
+        function toggleIssueCloseDuplicate(num) {
+            const reason = document.getElementById(`issue-close-reason-${num}`)?.value;
+            const dup = document.getElementById(`issue-close-dup-${num}`);
+            if (dup) dup.style.display = reason === 'duplicate' ? 'block' : 'none';
+        }
+
+        async function submitIssueClose(num) {
+            const tokenEl = document.getElementById(`issue-close-token-${num}`);
+            const reasonEl = document.getElementById(`issue-close-reason-${num}`);
+            const dupEl = document.getElementById(`issue-close-dup-${num}`);
+            const statusEl = document.getElementById(`issue-close-status-${num}`);
+            const btn = document.getElementById(`issue-close-btn-${num}`);
+            const userToken = (tokenEl?.value || '').trim() || getStoredCommentToken();
+            const reason = (reasonEl?.value || 'not_planned').trim();
+            const duplicateOf = parseInt(dupEl?.value || '0', 10) || 0;
+
+            if (!userToken) {
+                if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Issue token is required.'; }
+                return;
+            }
+            if (reason === 'duplicate' && duplicateOf <= 0) {
+                if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Enter the duplicate issue number.'; }
+                return;
+            }
+            if (reason === 'duplicate' && duplicateOf === Number(num)) {
+                if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Duplicate issue cannot be the same issue.'; }
+                return;
+            }
+
+            if (btn) btn.disabled = true;
+            if (statusEl) { statusEl.style.color = 'var(--fg-muted)'; statusEl.textContent = 'Closing issue...'; }
+            try {
+                const payload = { reason, user_token: userToken };
+                if (reason === 'duplicate') payload.duplicate_of = duplicateOf;
+                const res = await fetch(`/v1/${rv.provider}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/issues/${encodeURIComponent(String(num))}/close`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+                if (statusEl) {
+                    statusEl.style.color = '#3fb950';
+                    statusEl.textContent = reason === 'duplicate' ? `Closed as duplicate of #${duplicateOf}.` : 'Closed as not planned.';
+                }
+                if (_bugsCache) {
+                    const all = [...(_bugsCache.open||[]), ...(_bugsCache.closed||[])];
+                    const item = all.find(i => String(i.number || i.iid) === String(num));
+                    if (item) { item.state = 'closed'; item.state_reason = reason; }
+                    if (_bugsCache.open) {
+                        const idx = _bugsCache.open.findIndex(i => String(i.number || i.iid) === String(num));
+                        if (idx >= 0) {
+                            const [moved] = _bugsCache.open.splice(idx, 1);
+                            _bugsCache.closed = [moved, ...(_bugsCache.closed||[])];
+                        }
+                    }
+                }
+                setTimeout(() => { gotoIssueDetail(num, false); loadIssues(); }, 500);
+            } catch (e) {
+                if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = `Error: ${e.message}`; }
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function submitIssueDelete(num) {
+            const tokenEl = document.getElementById(`issue-close-token-${num}`);
+            const statusEl = document.getElementById(`issue-delete-status-${num}`);
+            const btn = document.getElementById(`issue-delete-btn-${num}`);
+            const userToken = (tokenEl?.value || '').trim() || getStoredCommentToken();
+            if (!userToken) {
+                if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = 'Issue token is required (use the token field above).'; }
+                return;
+            }
+            if (!confirm(`Delete issue #${num}? This cannot be undone.`)) return;
+            if (btn) btn.disabled = true;
+            if (statusEl) { statusEl.style.color = 'var(--fg-muted)'; statusEl.textContent = 'Deleting issue...'; }
+            try {
+                const res = await fetch(`/v1/${rv.provider}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/issues/${encodeURIComponent(String(num))}/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_token: userToken }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+                if (statusEl) { statusEl.style.color = '#3fb950'; statusEl.textContent = 'Issue deleted.'; }
+                if (_bugsCache) {
+                    _bugsCache.open = (_bugsCache.open || []).filter(i => String(i.number || i.iid) !== String(num));
+                    _bugsCache.closed = (_bugsCache.closed || []).filter(i => String(i.number || i.iid) !== String(num));
+                }
+                setTimeout(() => { loadIssues(); showView('bugs'); }, 400);
+            } catch (e) {
+                if (statusEl) { statusEl.style.color = '#f85149'; statusEl.textContent = `Error: ${e.message}`; }
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function deleteAnonymousIssueComment(num, commentUrl, btn) {
+            const tokenEl = document.getElementById(`issue-close-token-${num}`);
+            const userToken = (tokenEl?.value || '').trim() || getStoredCommentToken();
+            if (!userToken) {
+                alert('Issue/comment token is required. Paste your token in the issue sidebar token field.');
+                return;
+            }
+            if (!confirm('Delete this comment? This cannot be undone.')) return;
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(`/v1/${rv.provider}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/issues/${encodeURIComponent(String(num))}/comments/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_token: userToken, comment_url: commentUrl }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+                const li = btn.closest('.comment-item');
+                if (li) li.remove();
+            } catch (e) {
+                alert('Error deleting comment: ' + e.message);
+                if (btn) btn.disabled = false;
+            }
         }
 
         async function submitIssueComment(provider, owner, repo, number, replyId, tokenId, statusId, listId, captchaId) {
@@ -7926,7 +8095,7 @@ async function loadWiki(page) {
             const btn = textarea?.closest('.reply-box')?.querySelector('.reply-send-btn');
             if (btn) btn.disabled = true;
             if (statusEl) statusEl.textContent = 'sending...';
-            const savedToken = sessionStorage.getItem('comment_token') || '';
+            const savedToken = getStoredCommentToken();
             const payload = { body };
             const manualToken = tokenEl?.value.trim();
             const useToken = manualToken || savedToken;
@@ -7960,8 +8129,12 @@ async function loadWiki(page) {
                     li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 
-                if (data.hash && !sessionStorage.getItem('comment_token')) {
+                if (data.user_token) storeCommentToken(data.user_token);
+                if (data.hash && !getStoredCommentToken()) {
                     showHashSaveModal(data.hash, data.user_token);
+                } else if (data.hash && data.user_token) {
+                    // keep inputs in sync silently
+                    document.querySelectorAll('.reply-token').forEach(el => { if (!el.value) el.value = data.user_token; });
                 }
             } catch(e) {
                 if (statusEl) statusEl.textContent = 'error: ' + e.message;
@@ -7992,13 +8165,16 @@ async function loadWiki(page) {
         }
 
         function saveCommentToken(hash, userToken) {
-                sessionStorage.setItem('comment_token', userToken || hash);
+            storeCommentToken(userToken || hash);
             const overlay = document.getElementById('hash-modal-overlay');
             if (overlay) {
                 overlay.querySelector('.hash-modal-body').textContent = 'Saved! Your identity will be used automatically in future comments.';
                 overlay.querySelector('.hash-modal-code').style.display = 'none';
                 overlay.querySelector('.hash-modal-actions').innerHTML = '<button class="hash-modal-btn primary" onclick="document.getElementById(\'hash-modal-overlay\').remove()">done</button>';
             }
+            document.querySelectorAll('.reply-token').forEach(el => { if (!el.value) el.value = getStoredCommentToken(); });
+            const closeToken = document.querySelector('[id^="issue-close-token-"]');
+            if (closeToken && !closeToken.value) closeToken.value = getStoredCommentToken();
         }
 
         let _currentPRsTab = 'all';
@@ -8069,7 +8245,7 @@ async function loadWiki(page) {
                                     <div class="reply-preview readme" id="preview-${replyId}" hidden></div>
 
                                     <div class="reply-footer">
-                                        <input class="reply-token" id="${tokenId}" type="text" placeholder="token (optional)" />
+                                        <input class="reply-token" id="${tokenId}" type="text" placeholder="token (optional)" value="${escAttr(getStoredCommentToken())}" />
                                         <span class="reply-status" id="${statusId}"></span>
                                         <button class="reply-send-btn" onclick="submitIssueComment('${escJsStr(rv.provider)}','${escJsStr(rv.owner)}','${escJsStr(rv.repo)}',${escJsStr(num)},'${escJsStr(replyId)}','${escJsStr(tokenId)}','${escJsStr(statusId)}',null,'${escJsStr(captchaId)}')" title="Send">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>

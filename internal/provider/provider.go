@@ -284,4 +284,7 @@ type Provider interface {
 	CreateAnonymousPRComment(owner, repo string, number int, body string) (string, error)
 	CreateAnonymousDiscussionComment(owner, repo string, number int, body string) (string, error)
 	GetMRStatus(owner, repo string, number int) (*MRStatus, error)
+	CloseAnonymousIssue(owner, repo string, number int, reason string, duplicateOf int) error
+	DeleteAnonymousIssue(owner, repo string, number int) error
+	DeleteAnonymousComment(owner, repo string, number int, commentURL string, expectedHash string) error
 }

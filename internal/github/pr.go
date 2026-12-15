@@ -91,6 +91,10 @@ func isTimeout(err error) bool {
 }
 
 func updateLegendKarma(body, hash string, karma int) string {
+	// Migrate old third-party avatar URLs (source.boringavatars.com returned 502) to our own endpoint.
+	oldAvatar := regexp.MustCompile(`https://source\.boringavatars\.com/beam/24/` + regexp.QuoteMeta(hash) + `\?[^"'\s\)]+`)
+	body = oldAvatar.ReplaceAllString(body, "https://gitgost.livrasand.com/v1/avatar/beam/"+hash+".svg")
+
 	re := regexp.MustCompile(fmt.Sprintf("(?m)`?goster-%s`?(\\[\\^1\\])?(?: · (.+?))? · karma (?:\\(\\d+\\)|\\*\\*\\d+\\*\\*) · \\[(?:report|Reportar)\\]\\(([^)]+)\\)", regexp.QuoteMeta(hash)))
 	return re.ReplaceAllStringFunc(body, func(m string) string {
 		// Preserve the full matched legend (including avatar/formatting) and only swap the karma value.

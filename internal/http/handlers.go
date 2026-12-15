@@ -421,6 +421,34 @@ func WriteSidebandLine(w io.Writer, band byte, message string) error {
 	return err
 }
 
+// WriteSidebandPktLine sends a git pkt-line as sideband band 1 payload.
+// Use this for receive-pack report-status lines (e.g. "unpack ok", "ok refs/heads/main")
+// when side-band-64k is in use.
+func WriteSidebandPktLine(w io.Writer, band byte, data string) error {
+	var pkt bytes.Buffer
+	if err := WritePktLine(&pkt, data); err != nil {
+		return err
+	}
+	payload := append([]byte{band}, pkt.Bytes()...)
+	length := len(payload) + 4
+	if _, err := fmt.Fprintf(w, "%04x", length); err != nil {
+		return err
+	}
+	_, err := w.Write(payload)
+	return err
+}
+
+func WriteSidebandFlush(w io.Writer, band byte) error {
+	// Flush pkt "0000" wrapped in sideband.
+	payload := []byte{band, '0', '0', '0', '0'}
+	length := len(payload) + 4
+	if _, err := fmt.Fprintf(w, "%04x", length); err != nil {
+		return err
+	}
+	_, err := w.Write(payload)
+	return err
+}
+
 func ReceivePackDiscoveryHandler(c *gin.Context) {
 	owner := c.Param("owner")
 	repo := c.Param("repo")
@@ -574,6 +602,9 @@ func ReceivePackHandler(c *gin.Context) {
 	newSHA, commitMessage, receivedPRHash, githubToken, err := git.ReceivePack(tempDir, body, owner, repo, prov.CloneURL(owner, repo), prov.TokenEnvVar(), "")
 	if err != nil {
 		utils.Log("Error receiving pack: %v", err)
+		_ = WriteSidebandPktLine(&response, 1, "unpack ng error receiving pack")
+		_ = WriteSidebandPktLine(&response, 1, "ng refs/heads/main error receiving pack")
+		_ = WriteSidebandFlush(&response, 1)
 		WriteSidebandLine(&response, 3, fmt.Sprintf("unpack error: %v", err))
 		WritePktLine(&response, "")
 		c.Writer.Write(response.Bytes())
@@ -594,7 +625,7 @@ func ReceivePackHandler(c *gin.Context) {
 	}()
 	if err != nil {
 		utils.Log("Error creating fork: %v", err)
-		WriteSidebandLine(&response, 1, "unpack ok\n")
+		_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 		WriteSidebandLine(&response, 3, fmt.Sprintf("error creating fork: %v", err))
 		WritePktLine(&response, "")
 		c.Writer.Write(response.Bytes())
@@ -621,7 +652,7 @@ func ReceivePackHandler(c *gin.Context) {
 			branch, err = git.PushToGitHub(owner, repo, tempDir, forkOwner, branchFromHash, prov.PushURL(forkOwner, repo), prov.TokenEnvVar(), githubToken)
 			if err != nil {
 				utils.Log("Error pushing update to fork: %v", err)
-				WriteSidebandLine(&response, 1, "unpack ok\n")
+				_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 				WriteSidebandLine(&response, 3, fmt.Sprintf("error pushing update: %v", err))
 				WritePktLine(&response, "")
 				c.Writer.Write(response.Bytes())
@@ -644,7 +675,7 @@ func ReceivePackHandler(c *gin.Context) {
 				}
 				if err != nil {
 					utils.Log("Error creating PR on existing branch: %v", err)
-					WriteSidebandLine(&response, 1, "unpack ok\n")
+					_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 					WriteSidebandLine(&response, 3, fmt.Sprintf("error creating PR: %v", err))
 					WritePktLine(&response, "")
 					c.Writer.Write(response.Bytes())
@@ -667,7 +698,7 @@ func ReceivePackHandler(c *gin.Context) {
 		branch, err = git.PushToGitHub(owner, repo, tempDir, forkOwner, "", prov.PushURL(forkOwner, repo), prov.TokenEnvVar(), githubToken)
 		if err != nil {
 			utils.Log("Error pushing to fork: %v", err)
-			WriteSidebandLine(&response, 1, "unpack ok\n")
+			_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 			WriteSidebandLine(&response, 3, fmt.Sprintf("error pushing to fork: %v", err))
 			WritePktLine(&response, "")
 			c.Writer.Write(response.Bytes())
@@ -689,7 +720,7 @@ func ReceivePackHandler(c *gin.Context) {
 		}
 		if err != nil {
 			utils.Log("Error creating PR: %v", err)
-			WriteSidebandLine(&response, 1, "unpack ok\n")
+			_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 			WriteSidebandLine(&response, 3, fmt.Sprintf("error creating PR: %v", err))
 			WritePktLine(&response, "")
 			c.Writer.Write(response.Bytes())
@@ -795,8 +826,9 @@ func ReceivePackHandler(c *gin.Context) {
 	WriteSidebandLine(&response, 2, "remote: ========================================")
 	WriteSidebandLine(&response, 2, "remote: ")
 
-	WriteSidebandLine(&response, 1, "unpack ok\n")
-	WriteSidebandLine(&response, 1, "ok refs/heads/main\n")
+	_ = WriteSidebandPktLine(&response, 1, "unpack ok")
+	_ = WriteSidebandPktLine(&response, 1, "ok refs/heads/main")
+	_ = WriteSidebandFlush(&response, 1)
 	WritePktLine(&response, "")
 
 	c.Writer.Write(response.Bytes())

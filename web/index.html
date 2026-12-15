@@ -4903,7 +4903,7 @@ limits:
                             if (data.karma !== undefined) parts.push(`Karma: ${data.karma}`);
                             if (data.user_token && !token) parts.push(`Token: ${data.user_token}`);
                             if (resultEl) resultEl.textContent = parts.join(' · ');
-                        } catch { if (statusEl) statusEl.textContent = 'Error'; if (resultEl) resultEl.textContent = 'No se pudo enviar.'; }
+                        } catch { if (statusEl) statusEl.textContent = 'Error'; if (resultEl) resultEl.textContent = 'Failed to send.'; }
                         finally { commentSubmit.disabled = false; }
                     });
                 }

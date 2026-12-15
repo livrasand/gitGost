@@ -178,7 +178,7 @@ func AppealStartHandler(c *gin.Context) {
 				"Title":    "Invalid hash",
 				"Subtitle": "The hash format is not valid.",
 				"Hash":     hash,
-				"Error":    "El formato del hash no es válido. Debe contener solo caracteres hexadecimales (8-64).",
+				"Error":    "The hash format is not valid. It must contain only hexadecimal characters (8-64).",
 			})
 			return
 		}
@@ -217,7 +217,7 @@ func AppealStartHandler(c *gin.Context) {
 			"Title":    "Invalid hash",
 			"Subtitle": "The hash format is not valid.",
 			"Hash":     hash,
-			"Error":    "El formato del hash no es válido. Debe contener solo caracteres hexadecimales (8-64).",
+			"Error":    "The hash format is not valid. It must contain only hexadecimal characters (8-64).",
 		})
 		return
 	}

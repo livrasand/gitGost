@@ -9,37 +9,37 @@ func TestUpdateLegendKarma(t *testing.T) {
 	hash := "f18f58f722ae12b8"
 	url := "https://example.com/report?hash=" + hash
 
-	old := "hola\n\n---\ngoster-" + hash + " · karma (3) · [report](" + url + ")\n\npie"
+	old := "hello\n\n---\ngoster-" + hash + " · karma (3) · [report](" + url + ")\n\nend"
 	got := updateLegendKarma(old, hash, 0)
-	want := "hola\n\n---\ngoster-" + hash + " · karma (0) · [report](" + url + ")\n\npie"
+	want := "hello\n\n---\ngoster-" + hash + " · karma (0) · [report](" + url + ")\n\nend"
 	if got != want {
 		t.Fatalf("old format:\ngot:  %q\nwant: %q", got, want)
 	}
 
-	aliased := "hola\n\n---\ngoster-" + hash + " · lucky-walrus · karma (3) · [report](" + url + ")"
+	aliased := "hello\n\n---\ngoster-" + hash + " · lucky-walrus · karma (3) · [report](" + url + ")"
 	got = updateLegendKarma(aliased, hash, 5)
 	if !strings.Contains(got, "lucky-walrus · karma (5)") {
 		t.Fatalf("alias not preserved: %q", got)
 	}
 
-	op := "hola\n\n---\ngoster-" + hash + " · lucky-walrus · OP · karma (3) · [report](" + url + ")"
+	op := "hello\n\n---\ngoster-" + hash + " · lucky-walrus · OP · karma (3) · [report](" + url + ")"
 	got = updateLegendKarma(op, hash, 0)
 	if !strings.Contains(got, "lucky-walrus · OP · karma (0)") {
 		t.Fatalf("OP mark not preserved: %q", got)
 	}
 
-	footnote := "hola\n\n---\ngoster-" + hash + "[^1] · lucky-walrus · OP · karma (3) · [report](" + url + ")\n\n[^1]: pie"
+	footnote := "hello\n\n---\ngoster-" + hash + "[^1] · lucky-walrus · OP · karma (3) · [report](" + url + ")\n\n[^1]: end"
 	got = updateLegendKarma(footnote, hash, 7)
-	if !strings.Contains(got, "[^1] · lucky-walrus · OP · karma (7)") || !strings.Contains(got, "[^1]: pie") {
+	if !strings.Contains(got, "[^1] · lucky-walrus · OP · karma (7)") || !strings.Contains(got, "[^1]: end") {
 		t.Fatalf("footnote ref not preserved: %q", got)
 	}
 
-	// New format: avatar + bold alias + bold karma + "Reportar".
+	// New format: avatar + bold alias + bold karma + "Report".
 	avatar := "https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg"
-	newFmt := "hola\n\n---\n[<img src=\"" + avatar + "\" width=\"24\" height=\"24\" align=\"left\" alt=\"lucky-walrus avatar\" />](https://gitgost.livrasand.com)\n\n" +
-		"`goster-" + hash + "`[^1] · **lucky-walrus · OP** · karma **3** · [Reportar](" + url + ")\n\n[^1]: pie"
+	newFmt := "hello\n\n---\n[<img src=\"" + avatar + "\" width=\"24\" height=\"24\" align=\"left\" alt=\"lucky-walrus avatar\" />](https://gitgost.livrasand.com)\n\n" +
+		"`goster-" + hash + "`[^1] · **lucky-walrus · OP** · karma **3** · [Report](" + url + ")\n\n[^1]: end"
 	got = updateLegendKarma(newFmt, hash, 9)
-	for _, want := range []string{"src=\"" + avatar + "\"", "`goster-" + hash + "`[^1]", "**lucky-walrus · OP**", "karma **9**", "[Reportar](" + url + ")", "[^1]: pie"} {
+	for _, want := range []string{"src=\"" + avatar + "\"", "`goster-" + hash + "`[^1]", "**lucky-walrus · OP**", "karma **9**", "[Report](" + url + ")", "[^1]: end"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("new format lost %q:\n%s", want, got)
 		}

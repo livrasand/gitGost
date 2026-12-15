@@ -340,11 +340,11 @@
             min-width: 0;
             word-wrap: break-word;
         }
-        /* Margen inicial/final compacto, como los visores de Git */
+        /* Compact top/bottom margin, like Git viewers */
         .readme > :first-child { margin-top: 0 !important; }
         .readme > :last-child { margin-bottom: 0 !important; }
 
-        /* Encabezados: jerarquía y separadores tipo GitHub */
+        /* Headings: GitHub-style hierarchy and separators */
         .readme h1, .readme h2, .readme h3, .readme h4, .readme h5, .readme h6 {
             margin: 1.75rem 0 0.75rem;
             color: var(--fg);
@@ -398,7 +398,7 @@
          .readme img[width], .readme img[height] { max-width: none; }
          .readme figure img { margin: 0; }
 
-        /* Código en línea: estilo GitHub (fondo suave, sin borde) */
+        /* Inline code: GitHub style (soft background, no border) */
         .readme code,
         .readme kbd, .readme samp, .readme tt {
             background: color-mix(in srgb, var(--zen-dark) 10%, transparent);
@@ -483,7 +483,7 @@
             height: 0;
         }
 
-        /* Misceláneo: sub/sup, spoiler, detalles, abbr */
+        /* Miscellaneous: sub/sup, spoiler, details, abbr */
         .readme sup, .readme sub { line-height: 0; font-size: 75%; }
         .readme sub { vertical-align: baseline; position: relative; top: 0.25em; }
         .readme sup { vertical-align: baseline; position: relative; top: -0.5em; }

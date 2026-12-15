@@ -56,8 +56,8 @@ func releaseAssetHostAllowed(provider, host string) bool {
 	return false
 }
 
-// resolveReleaseAssetHost devuelve el hostname literal permitido para cada proveedor
-// sin reutilizar el valor controlado por el cliente.
+// resolveReleaseAssetHost returns the literal hostname allowed for each provider,
+// without reusing the client-controlled value.
 func resolveReleaseAssetHost(provider, host string) (string, bool) {
 	switch provider {
 	case "gh":

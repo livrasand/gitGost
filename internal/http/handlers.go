@@ -1621,6 +1621,15 @@ func CreateReactionHandler(c *gin.Context) {
 		return
 	}
 
+	commentID := req.CommentID
+	if commentID == 0 {
+		if cid := strings.TrimSpace(c.Param("comment_id")); cid != "" {
+			if v, err := strconv.Atoi(cid); err == nil && v > 0 {
+				commentID = v
+			}
+		}
+	}
+
 	if provider == "gh" {
 		token := tokenpool.NextGitHubToken()
 		if token == "" {
@@ -1629,8 +1638,9 @@ func CreateReactionHandler(c *gin.Context) {
 		}
 
 		var apiURL string
-		if req.CommentID > 0 {
-			apiURL = fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d/comments/%d/reactions", owner, repo, number, req.CommentID)
+		if commentID > 0 {
+			// GitHub issue comment reactions are not nested under issue number.
+			apiURL = fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/comments/%d/reactions", owner, repo, commentID)
 		} else {
 			apiURL = fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d/reactions", owner, repo, number)
 		}
@@ -1663,15 +1673,15 @@ func CreateReactionHandler(c *gin.Context) {
 		projectID := url.PathEscape(owner + "/" + repo)
 
 		var apiURL string
-		if req.CommentID > 0 {
-			apiURL = fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%s/notes/%d/reactions", projectID, numberStr, req.CommentID)
+		if commentID > 0 {
+			apiURL = fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%s/notes/%d/award_emoji", projectID, numberStr, commentID)
 		} else {
-			apiURL = fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%s/reactions", projectID, numberStr)
+			apiURL = fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%s/award_emoji", projectID, numberStr)
 		}
 
 		emoji := gitLabEmoji(content)
 		payload := url.Values{}
-		payload.Set("emoji", emoji)
+		payload.Set("name", emoji)
 
 		req, err := http.NewRequest("POST", apiURL, strings.NewReader(payload.Encode()))
 		if err != nil {
@@ -1709,8 +1719,8 @@ func CreateReactionHandler(c *gin.Context) {
 		}
 
 		var apiURL string
-		if req.CommentID > 0 {
-			apiURL = fmt.Sprintf("https://codeberg.org/api/v1/repos/%s/%s/issues/%d/comments/%d/reactions", url.PathEscape(owner), url.PathEscape(repo), number, req.CommentID)
+		if commentID > 0 {
+			apiURL = fmt.Sprintf("https://codeberg.org/api/v1/repos/%s/%s/issues/comments/%d/reactions", url.PathEscape(owner), url.PathEscape(repo), commentID)
 		} else {
 			apiURL = fmt.Sprintf("https://codeberg.org/api/v1/repos/%s/%s/issues/%d/reactions", url.PathEscape(owner), url.PathEscape(repo), number)
 		}
@@ -1751,8 +1761,8 @@ func CreateReactionHandler(c *gin.Context) {
 
 		apiBase := giteaconf.APIBase()
 		var apiURL string
-		if req.CommentID > 0 {
-			apiURL = fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments/%d/reactions", apiBase, url.PathEscape(owner), url.PathEscape(repo), number, req.CommentID)
+		if commentID > 0 {
+			apiURL = fmt.Sprintf("%s/repos/%s/%s/issues/comments/%d/reactions", apiBase, url.PathEscape(owner), url.PathEscape(repo), commentID)
 		} else {
 			apiURL = fmt.Sprintf("%s/repos/%s/%s/issues/%d/reactions", apiBase, url.PathEscape(owner), url.PathEscape(repo), number)
 		}
@@ -2523,7 +2533,7 @@ func formatCommentLegend(hash string, karma int, reportURL string, isOP bool) st
 	avatarURL := gosterAvatarURL(hash)
 	// Avatar (clickable) + identity on the same line so it renders next to the name.
 	return fmt.Sprintf(
-		"\n\n---\n[<img src=\"%s\" width=\"20\" height=\"20\" align=\"absmiddle\" alt=\"%s avatar\" />](https://gitgost.livrasand.com) `goster-%s`[^1] · **%s** · karma **%d** · [Reportar](%s)\n\n%s",
+		"\n\n---\n[<img src=\"%s\" width=\"20\" height=\"20\" align=\"absmiddle\" alt=\"%s avatar\" />](https://gitgost.livrasand.com) `goster-%s`[^1] · **%s** · karma **%d** · [Report](%s)\n\n%s",
 		avatarURL, mid, hash, mid, karma, reportURL, github.CommentFootnote(),
 	)
 }
@@ -2768,13 +2778,13 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 	}
 
 	if strings.TrimSpace(req.UserToken) != "" && !isValidUserToken(req.UserToken) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token demasiado débil: mínimo 12 caracteres imprimibles"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token too weak: minimum 12 printable characters"})
 		return
 	}
 
 	userToken := req.UserToken
 	if strings.TrimSpace(userToken) != "" && !isValidUserToken(userToken) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token demasiado débil: mínimo 12 caracteres imprimibles"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token too weak: minimum 12 printable characters"})
 		return
 	}
 	if strings.TrimSpace(userToken) == "" {
@@ -2788,12 +2798,12 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 	hash := deriveHash(owner, repo, number, userToken)
 	reports := getReportCountWithWindow(c.Request.Context(), hash)
 	if reports > 5 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "hash bloqueado por reportes"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "hash blocked due to reports"})
 		return
 	}
 	if reports > 2 {
 		if blocked := isFlaggedCooldown(hash); blocked {
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "cooldown activo por reportes"})
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "cooldown active due to reports"})
 			return
 		}
 	}
@@ -2872,9 +2882,9 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 func publishIssueCommentNtfy(owner, repo string, number int, commentURL string) {
 	go func() {
 		topic := github.NtfyTopicForIssue(owner, repo, strconv.Itoa(number))
-		title := fmt.Sprintf("Nuevo comentario · %s/%s#%d", owner, repo, number)
-		msg := fmt.Sprintf("Se publicó un comentario anónimo en la issue.\nComentario: %s\nTopic: %s/%s", commentURL, github.NtfyBaseURL(), topic)
-		actionBtn := fmt.Sprintf("http, Ver issue, %s/%s/%s/issues/%d, clear=true, method=GET", github.NtfyServiceURL(), owner, repo, number)
+		title := fmt.Sprintf("New comment · %s/%s#%d", owner, repo, number)
+		msg := fmt.Sprintf("An anonymous comment was posted on the issue.\nComment: %s\nTopic: %s/%s", commentURL, github.NtfyBaseURL(), topic)
+		actionBtn := fmt.Sprintf("http, View issue, %s/%s/%s/issues/%d, clear=true, method=GET", github.NtfyServiceURL(), owner, repo, number)
 		if err := github.PublishNtfyIssueComment(owner, repo, strconv.Itoa(number), title, msg, actionBtn); err != nil {
 			utils.Log("ntfy issue publish error %s/%s#%d: %v", owner, repo, number, err)
 		} else {
@@ -2916,13 +2926,13 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 	}
 
 	if strings.TrimSpace(req.UserToken) != "" && !isValidUserToken(req.UserToken) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token demasiado débil: mínimo 12 caracteres imprimibles"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token too weak: minimum 12 printable characters"})
 		return
 	}
 
 	userToken := req.UserToken
 	if strings.TrimSpace(userToken) != "" && !isValidUserToken(userToken) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token demasiado débil: mínimo 12 caracteres imprimibles"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token too weak: minimum 12 printable characters"})
 		return
 	}
 	if strings.TrimSpace(userToken) == "" {
@@ -2936,12 +2946,12 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 	hash := deriveHash(owner, repo, number, userToken)
 	reports := getReportCountWithWindow(c.Request.Context(), hash)
 	if reports > 5 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "hash bloqueado por reportes"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "hash blocked due to reports"})
 		return
 	}
 	if reports > 2 {
 		if blocked := isFlaggedCooldown(hash); blocked {
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "cooldown activo por reportes"})
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "cooldown active due to reports"})
 			return
 		}
 	}
@@ -3046,13 +3056,13 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	}
 
 	if strings.TrimSpace(req.UserToken) != "" && !isValidUserToken(req.UserToken) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token demasiado débil: mínimo 12 caracteres imprimibles"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token too weak: minimum 12 printable characters"})
 		return
 	}
 
 	userToken := req.UserToken
 	if strings.TrimSpace(userToken) != "" && !isValidUserToken(userToken) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token demasiado débil: mínimo 12 caracteres imprimibles"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token too weak: minimum 12 printable characters"})
 		return
 	}
 	if strings.TrimSpace(userToken) == "" {
@@ -3066,12 +3076,12 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	hash := deriveHash(owner, repo, number, userToken)
 	reports := getReportCountWithWindow(c.Request.Context(), hash)
 	if reports > 5 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "hash bloqueado por reportes"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "hash blocked due to reports"})
 		return
 	}
 	if reports > 2 {
 		if blocked := isFlaggedCooldown(hash); blocked {
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "cooldown activo por reportes"})
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "cooldown active due to reports"})
 			return
 		}
 	}
@@ -3183,15 +3193,15 @@ func ReportHashHandler(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
 		hash := strings.TrimSpace(c.Query("hash"))
 		if hash == "" {
-			renderReportForm(c, "", 0, "sin datos", "El hash es obligatorio", newReportToken())
+			renderReportForm(c, "", 0, "no data", "Hash is required", newReportToken())
 			return
 		}
 		if !isValidContentHash(hash) {
-			renderReportForm(c, hash, 0, "inválido", "El formato del hash no es válido.", newReportToken())
+			renderReportForm(c, hash, 0, "invalid", "The hash format is not valid.", newReportToken())
 			return
 		}
 		if isBlockedHash(hash) {
-			renderReportForm(c, hash, 6, "bloqueado", "Este hash ya fue baneado/eliminado.", newReportToken())
+			renderReportForm(c, hash, 6, "blocked", "This hash is already banned/removed.", newReportToken())
 			return
 		}
 		reports := getReportCountWithWindow(c.Request.Context(), hash)
@@ -3201,17 +3211,17 @@ func ReportHashHandler(c *gin.Context) {
 
 	hash := strings.TrimSpace(c.PostForm("hash"))
 	if hash == "" {
-		renderReportForm(c, "", 0, "sin datos", "El hash es obligatorio.", newReportToken())
+		renderReportForm(c, "", 0, "no data", "Hash is required.", newReportToken())
 		return
 	}
 
 	if !isValidContentHash(hash) {
-		renderReportForm(c, hash, 0, "inválido", "El formato del hash no es válido.", newReportToken())
+		renderReportForm(c, hash, 0, "invalid", "The hash format is not valid.", newReportToken())
 		return
 	}
 
 	if isBlockedHash(hash) {
-		renderReportForm(c, hash, 6, "bloqueado", "Este hash ya fue baneado/eliminado.", newReportToken())
+		renderReportForm(c, hash, 6, "blocked", "This hash is already banned/removed.", newReportToken())
 		return
 	}
 
@@ -3318,11 +3328,11 @@ func getReportCountWithWindow(ctx context.Context, hash string) int {
 func reportStateLabel(count int) string {
 	switch {
 	case count >= 6:
-		return "bloqueado"
+		return "blocked"
 	case count >= 3:
 		return "flagged"
 	default:
-		return "registrado"
+		return "logged"
 	}
 }
 

@@ -260,7 +260,7 @@
             white-space: pre-wrap;
             word-break: break-all;
         }
-        /* Último commit del archivo: fila informativa sobre el toolbar del archivo. */
+        /* Last commit of the file: info row above the file toolbar. */
         .file-last-commit {
             display: flex;
             align-items: center;
@@ -421,12 +421,12 @@
             color: var(--fg-muted);
             font: 0.7rem ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         }
-        /* Historial de archivo: paginación "load more" y layout de fila con diff. */
+        /* File history: "load more" pagination and row layout with diff. */
         .fh-more { display: flex; justify-content: center; padding: 0.6rem; }
         .fh-load-more { border: 1px solid var(--border); }
         .commit-item.fh-commit { flex-wrap: wrap; align-items: center; gap: 0.35rem; cursor: default; }
         .commit-item.fh-commit .blame-diff-box { flex-basis: 100%; }
-        /* Vista de código con permalinks por línea (#L5, #L5-L20). */
+        /* Code view with per-line permalinks (#L5, #L5-L20). */
         .code-lines {
             margin: 0;
             padding: 0.75rem 0;
@@ -457,7 +457,7 @@
             white-space: pre-wrap;
             word-break: break-all;
         }
-        /* Assets de release: filas con tamaño, contador de descargas y acciones. */
+        /* Release assets: rows with size, download counter and actions. */
         .rel-asset-row {
             display: flex;
             align-items: center;
@@ -537,11 +537,11 @@
             min-width: 0;
             word-wrap: break-word;
         }
-        /* Margen inicial/final compacto, como los visores de Git */
+        /* Compact top/bottom margin, like Git viewers */
         .readme > :first-child { margin-top: 0 !important; }
         .readme > :last-child { margin-bottom: 0 !important; }
 
-        /* Encabezados: jerarquía y separadores tipo GitHub */
+        /* Headings: GitHub-style hierarchy and separators */
         .readme h1, .readme h2, .readme h3, .readme h4, .readme h5, .readme h6 {
             margin: 1.75rem 0 0.75rem;
             color: var(--fg);
@@ -588,7 +588,7 @@
         .readme img[width], .readme img[height] { display: inline-block; }
         .readme figure img { margin: 0; }
 
-        /* Código en línea: estilo GitHub (fondo suave, sin borde) */
+        /* Inline code: GitHub style (soft background, no border) */
         .readme code,
         .readme kbd, .readme samp, .readme tt {
             background: color-mix(in srgb, var(--zen-dark) 10%, transparent);
@@ -673,7 +673,7 @@
             height: 0;
         }
 
-        /* Misceláneo: sub/sup, spoiler, detalles, abbr */
+        /* Miscellaneous: sub/sup, spoiler, details, abbr */
         .readme sup, .readme sub { line-height: 0; font-size: 75%; }
         .readme sub { vertical-align: baseline; position: relative; top: 0.25em; }
         .readme sup { vertical-align: baseline; position: relative; top: -0.5em; }
@@ -816,7 +816,7 @@
             display: none;
         }
 
-        /* Los números como "6,922" también */
+        /* Numbers like "6,922" too */
         .left-nav.collapsed .val {
             display: none;
         }
@@ -2795,7 +2795,7 @@
                     background: var(--code-bg);
                     color: var(--fg);
                 }
-                /* @pierre/diffs: altura máxima y scroll para los diffs renderizados. */
+                /* @pierre/diffs: max height and scrolling for rendered diffs. */
                 .pierre-diff-host {
                     max-height: 60vh;
                     overflow: auto;
@@ -3077,8 +3077,8 @@
                         font-size: 0.8rem;
                     }
 
-                    /* Flujo lista-detalle en móvil: al abrir un archivo se oculta el árbol
-                       y el panel del archivo ocupa todo el alto, con botón para volver. */
+                    /* Mobile list-detail flow: opening a file hides the tree
+                       and the file panel takes the full height, with a back button. */
                     .repo-layout.mobile-file-open .file-tree { display: none; }
                     .repo-layout.mobile-file-open .file-back-btn { display: flex; }
 
@@ -3286,7 +3286,7 @@
                         font-size: 0.65rem;
                     }
 
-                    /* En móvil, si la parte izquierda supera el 50% de la pantalla se trunca con ellipsis. */
+                    /* On mobile, if the left part exceeds 50% of the screen it is truncated with an ellipsis. */
                     .statusbar-left {
                         max-width: 50vw;
                         min-width: 0;
@@ -3411,7 +3411,7 @@
                     .release-detail { padding: 0.75rem; }
                     .release-detail-body { font-size: 0.82rem; }
 
-                    /* En móvil el buscador de archivos se colapsa a un icono. */
+                    /* On mobile the file search collapses to an icon. */
                     .statusbar-center {
                         display: flex;
                         align-items: center;
@@ -4685,7 +4685,7 @@
                         if (res.ok) d = await res.json();
                     }
                     if (d && d.default_branch) rv.branch = d.default_branch;
-                } catch (e) { /* sin rama, se continúa igual */ }
+                } catch (e) { /* no branch, continue as usual */ }
             }
             try {
                 let item = null;
@@ -4951,7 +4951,7 @@
             for (const r of REACTION_EMOJIS) {
                 const count = reactions[r.key] || 0;
                 if (count > 0) {
-                    parts.push(`<span class="${type === 'comment' ? 'comment-reaction-btn' : 'issue-reaction-btn'}" title="${r.label}">${r.emoji} <span class="issue-reaction-count">${count}</span></span>`);
+                    parts.push(`<span class="${type === 'comment' ? 'comment-reaction-btn' : 'issue-reaction-btn'}" title="${r.label}">${r.emoji} <span class="issue-reaction-count" data-key="${r.key}">${count}</span></span>`);
                 }
             }
             if (!parts.length) return '';
@@ -4967,20 +4967,47 @@
             }
             const reaction = REACTION_EMOJIS.find(r => r.key === reactionKey);
             if (!reaction) return;
+
+            const pickerId = commentId ? null : `issue-reaction-picker-${num}`;
+            const picker = pickerId ? document.getElementById(pickerId) : null;
+            const btn = picker ? picker.querySelector(`button[title="${reaction.label}"]`) : null;
+            if (btn) btn.disabled = true;
+
             try {
-                const url = `/v1/${provider}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${num}${commentId ? '/comments/' + commentId : ''}/reactions`;
+                const base = `/v1/${provider}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${num}`;
+                const url = commentId ? `${base}/comments/${encodeURIComponent(String(commentId))}/reactions` : `${base}/reactions`;
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: reaction.content }),
+                    body: JSON.stringify({ content: reaction.content, comment_id: commentId ? Number(commentId) : 0 }),
                 });
+                const raw = await res.text();
+                let data = {};
+                try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
                 if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    throw new Error(err.error || `HTTP ${res.status}`);
+                    const msg = data?.error || data?.message || data?.raw || `HTTP ${res.status}`;
+                    throw new Error(msg);
+                }
+                flashMessage('Reaction sent', 'success');
+                // Optimistic UI bump for issue-level reactions.
+                if (!commentId) {
+                    const container = document.getElementById(`issue-reaction-picker-${num}`);
+                    if (container) {
+                        let badge = container.parentElement?.querySelector('.issue-reactions .issue-reaction-count[data-key="'+reaction.key+'"]');
+                        // Fallback: just reload issue detail to reflect real counts.
+                    }
+                }
+                // Refresh to reflect actual counts/state from forge.
+                if (!commentId) {
+                    try { await gotoIssueDetail(num, false); } catch (_) {}
+                } else {
+                    try { await loadIssueComments(num, `comments-${num}`); } catch (_) {}
                 }
             } catch(e) {
                 console.error('reaction error:', e);
                 flashMessage(e.message || 'Failed to add reaction', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
@@ -10094,7 +10121,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
             } catch (e) {
                 _activeFile = null;
                 const safeErrorMessage = escHtml(e && e.message ? e.message : String(e));
-                panel.innerHTML = `<div class="code-loading" style="color:var(--accent)">error al cargar: ${safeErrorMessage}</div>`;
+                panel.innerHTML = `<div class="code-loading" style="color:var(--accent)">failed to load: ${safeErrorMessage}</div>`;
             }
         }
 
@@ -10731,7 +10758,7 @@ const safeImgUrl = sanitizeHttpUrl(imageUrl);
                 const ok = document.execCommand('copy');
                 document.body.removeChild(ta);
                 if (ok) { _flashToolbarBtn('ft-copy-btn', ICON_COPIED); return; }
-            } catch (e) { /* sin clipboard disponible */ }
+            } catch (e) { /* no clipboard available */ }
             _flashToolbarBtn('ft-copy-btn', 'fallo al copiar');
         }
 

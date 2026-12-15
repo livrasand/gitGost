@@ -6,9 +6,9 @@ var anonNoticeBody = "*gitGost helps developers protect their privacy by removin
 
 var anonNotice = "\n\n---\n\n" + anonNoticeBody
 
-var anonCommentFootnote = "[^1]: gitGost anonimiza commits y elimina metadatos identificables para proteger la privacidad del autor. " +
-	"Esto puede reducir contexto para el mantenimiento, pero para algunas personas la privacidad no es opcional. " +
-	"Más info: [gitGost](https://gitgost.livrasand.com)."
+var anonCommentFootnote = "[^1]: gitGost anonymizes commits and removes identifying metadata to protect the author's privacy. " +
+	"This may reduce context for maintainers, but for some people privacy is not optional. " +
+	"More info: [gitGost](https://gitgost.livrasand.com)."
 
 func AnonNotice() string {
 	return anonNotice

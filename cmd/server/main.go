@@ -22,8 +22,8 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// getenvDefault es getEnv de config pero solo desde el entorno nativo (el
-// .env ya fue cargado por godotenv antes de llegar aquí).
+// getenvDefault is config's getEnv but only from the native environment (the
+// .env has already been loaded by godotenv before reaching here).
 func getenvDefault(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
@@ -41,7 +41,7 @@ func main() {
 	// Load .env file (ignore error if file doesn't exist)
 	_ = godotenv.Load()
 
-	// Fallback a variables de entorno si el valor -ldflags no fue inyectado correctamente
+	// Fall back to environment variables if the -ldflags value was not injected correctly
 	if commitHash == "main" || commitHash == "" {
 		// Try common environment variables
 		envVars := []string{
@@ -125,9 +125,9 @@ func main() {
 		}
 	}
 
-	// Announcement banners via ntfy/UnifiedPush: el subscriber consume el
-	// topic privado (NTFY_ANNOUNCE_TOPIC) y mantiene solo un anuncio activo
-	// en memoria. Sin topic configurado, el feature queda apagado.
+	// Announcement banners via ntfy/UnifiedPush: the subscriber consumes the
+	// private topic (NTFY_ANNOUNCE_TOPIC) and keeps only one active announcement
+	// in memory. With no topic configured, the feature stays off.
 	if cfg.NtfyAnnounceTopic != "" {
 		subCtx, subCancel := context.WithCancel(context.Background())
 		defer subCancel()

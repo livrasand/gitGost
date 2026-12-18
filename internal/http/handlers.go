@@ -598,6 +598,9 @@ func ReceivePackHandler(c *gin.Context) {
 	var response bytes.Buffer
 
 	WriteSidebandLine(&response, 2, "remote: gitGost: Processing your anonymous contribution...")
+	c.Writer.Write(response.Bytes())
+	c.Writer.Flush()
+	response.Reset()
 
 	newSHA, commitMessage, receivedPRHash, githubToken, err := git.ReceivePack(tempDir, body, owner, repo, prov.CloneURL(owner, repo), prov.TokenEnvVar(), "")
 	if err != nil {

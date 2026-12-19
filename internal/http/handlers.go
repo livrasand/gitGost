@@ -722,6 +722,11 @@ func ReceivePackHandler(c *gin.Context) {
 	utils.Log("Fork ready: %s/%s", forkOwner, repo)
 	WriteSidebandLine(&response, 2, fmt.Sprintf("remote: gitGost: Fork ready at %s/%s", forkOwner, repo))
 
+	pushToken := githubToken
+	if pushToken == "" {
+		pushToken = github.FindTokenForOwner(forkOwner)
+	}
+
 	var branch, prURL string
 	isUpdate := false
 
@@ -736,7 +741,7 @@ func ReceivePackHandler(c *gin.Context) {
 
 		if branchExists {
 			WriteSidebandLine(&response, 2, "remote: gitGost: Pushing update to existing branch...")
-			branch, err = git.PushToGitHub(owner, repo, tempDir, forkOwner, branchFromHash, prov.PushURL(forkOwner, repo), prov.TokenEnvVar(), githubToken)
+			branch, err = git.PushToGitHub(owner, repo, tempDir, forkOwner, branchFromHash, prov.PushURL(forkOwner, repo), prov.TokenEnvVar(), pushToken)
 			if err != nil {
 				utils.Log("Error pushing update to fork: %v", err)
 				_ = WriteSidebandPktLine(&response, 1, "unpack ok")
@@ -784,7 +789,7 @@ func ReceivePackHandler(c *gin.Context) {
 
 	if !isUpdate {
 		WriteSidebandLine(&response, 2, "remote: gitGost: Pushing to fork...")
-		branch, err = git.PushToGitHub(owner, repo, tempDir, forkOwner, "", prov.PushURL(forkOwner, repo), prov.TokenEnvVar(), githubToken)
+		branch, err = git.PushToGitHub(owner, repo, tempDir, forkOwner, "", prov.PushURL(forkOwner, repo), prov.TokenEnvVar(), pushToken)
 		if err != nil {
 			utils.Log("Error pushing to fork: %v", err)
 			_ = WriteSidebandPktLine(&response, 1, "unpack ok")

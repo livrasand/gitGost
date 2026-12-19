@@ -521,6 +521,55 @@ func ReceivePackHandler(c *gin.Context) {
 		return
 	}
 
+	identityToken := strings.TrimSpace(c.GetHeader("X-GitGost-Identity"))
+	if identityToken != "" {
+		identity, _, err := identityFromRequest(c, identityToken)
+		if err != nil {
+			c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
+			c.Writer.WriteHeader(http.StatusOK)
+			var errResp bytes.Buffer
+			WriteSidebandLine(&errResp, 3, "push rejected: identity check failed")
+			WritePktLine(&errResp, "")
+			c.Writer.Write(errResp.Bytes())
+			return
+		}
+		if identity == nil {
+			c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
+			c.Writer.WriteHeader(http.StatusOK)
+			var errResp bytes.Buffer
+			WriteSidebandLine(&errResp, 3, "push rejected: invalid identity token")
+			WritePktLine(&errResp, "")
+			c.Writer.Write(errResp.Bytes())
+			return
+		}
+		publicHash, err := publicHashForRepo(c.Request.Context(), identity, owner, repo)
+		if err != nil {
+			c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
+			c.Writer.WriteHeader(http.StatusOK)
+			var errResp bytes.Buffer
+			WriteSidebandLine(&errResp, 3, "push rejected: identity check failed")
+			WritePktLine(&errResp, "")
+			c.Writer.Write(errResp.Bytes())
+			return
+		}
+		if identity.Status == "blocked" {
+			c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
+			c.Writer.WriteHeader(http.StatusOK)
+			var errResp bytes.Buffer
+			WriteSidebandLine(&errResp, 2, "remote: ")
+			WriteSidebandLine(&errResp, 2, "remote: You have been blocked by gitGost.")
+			if publicHash != "" {
+				WriteSidebandLine(&errResp, 2, fmt.Sprintf("remote: Hash: %s", publicHash))
+			}
+			WriteSidebandLine(&errResp, 2, "remote: If you believe this is a mistake, contact: contact@gitgost.livrasand.com")
+			WriteSidebandLine(&errResp, 2, "remote: ")
+			WriteSidebandLine(&errResp, 3, "push rejected: blocked")
+			WritePktLine(&errResp, "")
+			c.Writer.Write(errResp.Bytes())
+			return
+		}
+	}
+
 	ip := clientip.Key(c)
 	if checkRateLimit(ip) {
 		c.Writer.Header().Set("Content-Type", "application/x-git-receive-pack-result")
@@ -949,39 +998,44 @@ var (
 )
 
 type anonymousIssueRequest struct {
-	Title        string   `json:"title"`
-	Body         string   `json:"body"`
-	Labels       []string `json:"labels"`
-	GitHubToken  string   `json:"github_token"`
-	CaptchaToken string   `json:"captcha_token"`
+	Title         string   `json:"title"`
+	Body          string   `json:"body"`
+	Labels        []string `json:"labels"`
+	GitHubToken   string   `json:"github_token"`
+	CaptchaToken  string   `json:"captcha_token"`
+	IdentityToken string   `json:"identity_token"`
 }
 
 type closeIssueRequest struct {
-	Reason       string `json:"reason"`       // "not_planned" or "duplicate"
-	DuplicateOf  int    `json:"duplicate_of"` // issue number when reason=duplicate
-	UserToken    string `json:"user_token"`
-	GitHubToken  string `json:"github_token,omitempty"`
-	CaptchaToken string `json:"captcha_token"`
+	Reason        string `json:"reason"`       // "not_planned" or "duplicate"
+	DuplicateOf   int    `json:"duplicate_of"` // issue number when reason=duplicate
+	UserToken     string `json:"user_token"`
+	GitHubToken   string `json:"github_token,omitempty"`
+	CaptchaToken  string `json:"captcha_token"`
+	IdentityToken string `json:"identity_token"`
 }
 
 type deleteIssueRequest struct {
-	UserToken    string `json:"user_token"`
-	GitHubToken  string `json:"github_token,omitempty"`
-	CaptchaToken string `json:"captcha_token"`
+	UserToken     string `json:"user_token"`
+	GitHubToken   string `json:"github_token,omitempty"`
+	CaptchaToken  string `json:"captcha_token"`
+	IdentityToken string `json:"identity_token"`
 }
 
 type deleteCommentRequest struct {
-	CommentURL   string `json:"comment_url"`
-	UserToken    string `json:"user_token"`
-	GitHubToken  string `json:"github_token,omitempty"`
-	CaptchaToken string `json:"captcha_token"`
+	CommentURL    string `json:"comment_url"`
+	UserToken     string `json:"user_token"`
+	GitHubToken   string `json:"github_token,omitempty"`
+	CaptchaToken  string `json:"captcha_token"`
+	IdentityToken string `json:"identity_token"`
 }
 
 type anonymousCommentRequest struct {
-	UserToken    string `json:"user_token"`
-	GitHubToken  string `json:"github_token"`
-	Body         string `json:"body"`
-	CaptchaToken string `json:"captcha_token"`
+	UserToken     string `json:"user_token"`
+	GitHubToken   string `json:"github_token"`
+	Body          string `json:"body"`
+	CaptchaToken  string `json:"captcha_token"`
+	IdentityToken string `json:"identity_token"`
 }
 
 const (
@@ -1474,6 +1528,17 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	var req anonymousIssueRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	identity, publicHash, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
 	if policyRejected(c, "issues") {
 		return
 	}
@@ -1481,14 +1546,6 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous issue limit"})
 		return
 	}
-	var req anonymousIssueRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
-		return
-	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
 
 	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.Body) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "title and body are required"})
@@ -1526,7 +1583,10 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "token generation failed"})
 				return
 			}
-			hash := deriveHash(owner, repo, issueNumber, userToken)
+			hash := publicHash
+			if hash == "" {
+				hash = deriveHash(owner, repo, issueNumber, userToken)
+			}
 			storeThreadAuthor(c.Request.Context(), "issue", owner, repo, issueNumber, hash)
 			karma := getKarma(c.Request.Context(), hash)
 			updateKarma(c.Request.Context(), hash, karma)
@@ -1538,6 +1598,9 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 				"user_token":        userToken,
 				"issue_reply_token": userToken,
 				"appeal_token":      generateAppealToken(hash),
+			}
+			if identity != nil && identity.Token != "" {
+				resp["identity_token"] = identity.Token
 			}
 			c.JSON(http.StatusOK, resp)
 			return
@@ -1556,7 +1619,10 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "token generation failed"})
 		return
 	}
-	hash := deriveHash(owner, repo, issueNumber, userToken)
+	hash := publicHash
+	if hash == "" {
+		hash = deriveHash(owner, repo, issueNumber, userToken)
+	}
 	storeThreadAuthor(c.Request.Context(), "issue", owner, repo, issueNumber, hash)
 	karma := getKarma(c.Request.Context(), hash)
 	updateKarma(c.Request.Context(), hash, karma)
@@ -1569,6 +1635,9 @@ func CreateAnonymousIssueHandler(c *gin.Context) {
 		"user_token":        userToken,
 		"issue_reply_token": userToken,
 		"appeal_token":      generateAppealToken(hash),
+	}
+	if identity != nil && identity.Token != "" {
+		resp["identity_token"] = identity.Token
 	}
 
 	c.JSON(http.StatusOK, resp)
@@ -1596,9 +1665,6 @@ func gitLabEmoji(content string) string {
 }
 
 func CreateReactionHandler(c *gin.Context) {
-	if policyRejected(c, "comments") {
-		return
-	}
 	provider := providerSlugFromPath(c.Request.URL.Path)
 	owner := c.Param("owner")
 	repo := c.Param("repo")
@@ -1610,11 +1676,18 @@ func CreateReactionHandler(c *gin.Context) {
 	}
 
 	var req struct {
-		Content   string `json:"content"`
-		CommentID int    `json:"comment_id"`
+		Content       string `json:"content"`
+		CommentID     int    `json:"comment_id"`
+		IdentityToken string `json:"identity_token"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	if _, _, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo); !ok {
+		return
+	}
+	if policyRejected(c, "comments") {
 		return
 	}
 
@@ -2546,18 +2619,21 @@ func CloseAnonymousIssueHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
-	if policyRejected(c, "issues") {
-		return
-	}
-
+	owner := c.Param("owner")
+	repo := c.Param("repo")
 	var req closeIssueRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
+	identity, _, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	_ = identity
+	if policyRejected(c, "issues") {
+		return
+	}
 	number, err := strconv.Atoi(c.Param("number"))
 	if err != nil || number <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
@@ -2642,18 +2718,21 @@ func DeleteAnonymousIssueHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
-	if policyRejected(c, "issues") {
-		return
-	}
-
+	owner := c.Param("owner")
+	repo := c.Param("repo")
 	var req deleteIssueRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
+	identity, _, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	_ = identity
+	if policyRejected(c, "issues") {
+		return
+	}
 	number, err := strconv.Atoi(c.Param("number"))
 	if err != nil || number <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
@@ -2697,6 +2776,14 @@ func DeleteAnonymousCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	identity, publicHash, _, ok := resolveIdentityForAction(c, "", owner, repo)
+	if !ok {
+		return
+	}
+	_ = identity
+	_ = publicHash
 	if policyRejected(c, "comments") {
 		return
 	}
@@ -2706,9 +2793,14 @@ func DeleteAnonymousCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
+	if strings.TrimSpace(req.IdentityToken) != "" {
+		identity, publicHash, _, ok = resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+		if !ok {
+			return
+		}
+		_ = identity
+		_ = publicHash
+	}
 	number, err := strconv.Atoi(c.Param("number"))
 	if err != nil || number <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
@@ -2753,11 +2845,12 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
-	if policyRejected(c, "comments") {
-		return
-	}
-	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	numberStr := c.Param("number")
+	number, err := strconv.Atoi(numberStr)
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
 		return
 	}
 	var req anonymousCommentRequest
@@ -2765,13 +2858,15 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
-	numberStr := c.Param("number")
-	number, err := strconv.Atoi(numberStr)
-	if err != nil || number <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
+	identity, publicHash, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
 		return
 	}
 
@@ -2798,10 +2893,15 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 			return
 		}
 	}
-	hash := deriveHash(owner, repo, number, userToken)
+	threadHash := deriveHash(owner, repo, number, userToken)
+	hash := publicHash
+	if hash == "" {
+		hash = threadHash
+	}
 	reports := getReportCountWithWindow(c.Request.Context(), hash)
 	if reports > 5 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "hash blocked due to reports"})
+		blockIdentityByPublicHash(c.Request.Context(), hash)
+		blockedIdentityResponse(c, hash)
 		return
 	}
 	if reports > 2 {
@@ -2824,9 +2924,10 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	isOP := isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash)
+	isOP := isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash) || isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, threadHash)
 	legend := formatCommentLegend(hash, karma, reportURL, isOP)
 	bodyWithLegend := req.Body + legend
+	_ = identity
 
 	prov := providerFromPath(c.Request.URL.Path)
 	if req.GitHubToken != "" {
@@ -2901,11 +3002,12 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
-	if policyRejected(c, "comments") {
-		return
-	}
-	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	numberStr := c.Param("number")
+	number, err := strconv.Atoi(numberStr)
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid PR number"})
 		return
 	}
 	var req anonymousCommentRequest
@@ -2913,13 +3015,15 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
-	numberStr := c.Param("number")
-	number, err := strconv.Atoi(numberStr)
-	if err != nil || number <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid PR number"})
+	identity, publicHash, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
 		return
 	}
 
@@ -2946,10 +3050,15 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 			return
 		}
 	}
-	hash := deriveHash(owner, repo, number, userToken)
+	threadHash := deriveHash(owner, repo, number, userToken)
+	hash := publicHash
+	if hash == "" {
+		hash = threadHash
+	}
 	reports := getReportCountWithWindow(c.Request.Context(), hash)
 	if reports > 5 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "hash blocked due to reports"})
+		blockIdentityByPublicHash(c.Request.Context(), hash)
+		blockedIdentityResponse(c, hash)
 		return
 	}
 	if reports > 2 {
@@ -2972,9 +3081,10 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	isOP := isThreadAuthor(c.Request.Context(), "pr", owner, repo, number, hash)
+	isOP := isThreadAuthor(c.Request.Context(), "pr", owner, repo, number, hash) || isThreadAuthor(c.Request.Context(), "pr", owner, repo, number, threadHash)
 	legend := formatCommentLegend(hash, karma, reportURL, isOP)
 	bodyWithLegend := req.Body + legend
+	_ = identity
 
 	prov := providerFromPath(c.Request.URL.Path)
 	if req.GitHubToken != "" {
@@ -3031,11 +3141,12 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
 		return
 	}
-	if policyRejected(c, "comments") {
-		return
-	}
-	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	numberStr := c.Param("number")
+	number, err := strconv.Atoi(numberStr)
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid discussion number"})
 		return
 	}
 	var req anonymousCommentRequest
@@ -3043,13 +3154,15 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-
-	owner := c.Param("owner")
-	repo := c.Param("repo")
-	numberStr := c.Param("number")
-	number, err := strconv.Atoi(numberStr)
-	if err != nil || number <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid discussion number"})
+	identity, publicHash, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	if policy, _ := repoActionAllowed(c, "comments"); policyLimitReached(c, "comments", policy) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "repository has reached its anonymous comment limit"})
 		return
 	}
 
@@ -3076,10 +3189,15 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 			return
 		}
 	}
-	hash := deriveHash(owner, repo, number, userToken)
+	threadHash := deriveHash(owner, repo, number, userToken)
+	hash := publicHash
+	if hash == "" {
+		hash = threadHash
+	}
 	reports := getReportCountWithWindow(c.Request.Context(), hash)
 	if reports > 5 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "hash blocked due to reports"})
+		blockIdentityByPublicHash(c.Request.Context(), hash)
+		blockedIdentityResponse(c, hash)
 		return
 	}
 	if reports > 2 {
@@ -3099,9 +3217,10 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	}
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
-	isOP := isThreadAuthor(c.Request.Context(), "discussion", owner, repo, number, hash)
+	isOP := isThreadAuthor(c.Request.Context(), "discussion", owner, repo, number, hash) || isThreadAuthor(c.Request.Context(), "discussion", owner, repo, number, threadHash)
 	legend := formatCommentLegend(hash, karma, reportURL, isOP)
 	bodyWithLegend := req.Body + legend
+	_ = identity
 
 	prov := providerFromPath(c.Request.URL.Path)
 	if req.GitHubToken != "" {
@@ -3244,7 +3363,7 @@ func ReportHashHandler(c *gin.Context) {
 
 	reports := recordReport(c.Request.Context(), hash, ip)
 	if reports >= 6 {
-		setBlockedHash(hash)
+		blockIdentityByPublicHash(c.Request.Context(), hash)
 		go func(h string) {
 			if err := github.DeleteCommentsByHash(h); err != nil {
 				utils.Log("Error deleting comments for hash %s: %v", h, err)
@@ -3339,11 +3458,47 @@ func reportStateLabel(count int) string {
 	}
 }
 
-func setBlockedHash(hash string) {
+func blockIdentityByPublicHash(ctx context.Context, hash string) {
 	if hash == "" {
 		return
 	}
 	blockedStore.Set(hash, true)
+	if dbClient == nil {
+		return
+	}
+	id, err := getIdentityByPublicHash(ctx, hash)
+	if err != nil || id == nil || id.TokenHash == "" {
+		return
+	}
+	if err := dbClient.BlockAnonymousIdentity(ctx, id.TokenHash, "too many abuse reports"); err != nil {
+		utils.Log("Error blocking identity for hash %s: %v", hash, err)
+	}
+}
+
+func unblockIdentityByPublicHash(ctx context.Context, hash string) {
+	if hash == "" {
+		return
+	}
+	blockedStore.Delete(hash)
+	reportStore.Delete(hash)
+	if dbClient == nil {
+		return
+	}
+	id, err := getIdentityByPublicHash(ctx, hash)
+	if err != nil || id == nil || id.TokenHash == "" {
+		return
+	}
+	if err := dbClient.UnblockAnonymousIdentity(ctx, id.TokenHash); err != nil {
+		utils.Log("Error unblocking identity for hash %s: %v", hash, err)
+		return
+	}
+	if err := dbClient.DeleteReportsByHash(ctx, hash); err != nil {
+		utils.Log("Error deleting reports for hash %s: %v", hash, err)
+	}
+}
+
+func setBlockedHash(hash string) {
+	blockIdentityByPublicHash(context.Background(), hash)
 }
 
 func isBlockedHash(hash string) bool {
@@ -3351,7 +3506,21 @@ func isBlockedHash(hash string) bool {
 		return false
 	}
 	blocked, _ := blockedStore.Peek(hash)
-	return blocked
+	if blocked {
+		return true
+	}
+	if dbClient == nil {
+		return false
+	}
+	id, err := getIdentityByPublicHash(context.Background(), hash)
+	if err != nil || id == nil {
+		return false
+	}
+	if id.Status == "blocked" {
+		blockedStore.Set(hash, true)
+		return true
+	}
+	return false
 }
 
 func isFlaggedCooldown(hash string) bool {

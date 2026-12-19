@@ -560,7 +560,7 @@ func AdminAppealResolveHandler(c *gin.Context) {
 	appealTicketsMu.Unlock()
 
 	if unbanned {
-		blockedStore.Delete(hash)
+		unblockIdentityByPublicHash(c.Request.Context(), hash)
 	}
 
 	if ntfyAdminTopic != "" && ticket.Message != "" {

@@ -145,6 +145,23 @@ type ReportRecord struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type AnonymousIdentityRecord struct {
+	TokenHash string     `json:"token_hash"`
+	Status    string     `json:"status"`
+	Reason    string     `json:"reason,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+}
+
+type IdentityRepoHashRecord struct {
+	PublicHash string    `json:"public_hash"`
+	TokenHash  string    `json:"token_hash"`
+	Owner      string    `json:"owner"`
+	Repo       string    `json:"repo"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type ThreadAuthorRecord struct {
 	Kind      string    `json:"kind"`
 	Owner     string    `json:"owner"`
@@ -276,6 +293,27 @@ func (c *SupabaseClient) DeleteOldReports(ctx context.Context, hash string, befo
 		return fmt.Errorf("failed to delete old reports: status %d", resp.StatusCode)
 	}
 
+	return nil
+}
+
+func (c *SupabaseClient) DeleteReportsByHash(ctx context.Context, hash string) error {
+	url := fmt.Sprintf("%s/rest/v1/reports?hash=eq.%s", c.URL, url.QueryEscape(hash))
+	req, err := http.NewRequest("DELETE", url, nil)
+	if err != nil {
+		return err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Prefer", "return=minimal")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("failed to delete reports: status %d", resp.StatusCode)
+	}
 	return nil
 }
 
@@ -700,4 +738,220 @@ func (c *SupabaseClient) GetReportCount(ctx context.Context, hash string) (int, 
 	}
 
 	return count, nil
+}
+
+func (c *SupabaseClient) InsertAnonymousIdentity(ctx context.Context, tokenHash string) error {
+	now := time.Now()
+	record := AnonymousIdentityRecord{
+		TokenHash: tokenHash,
+		Status:    "active",
+		Reason:    "",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	jsonData, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	url := fmt.Sprintf("%s/rest/v1/anonymous_identities", c.URL)
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Prefer", "return=minimal")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("failed to insert anonymous identity: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func (c *SupabaseClient) GetAnonymousIdentityByTokenHash(ctx context.Context, tokenHash string) (*AnonymousIdentityRecord, error) {
+	url := fmt.Sprintf("%s/rest/v1/anonymous_identities?select=token_hash,status,reason,created_at,updated_at,blocked_at&token_hash=eq.%s&limit=1", c.URL, url.QueryEscape(tokenHash))
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to get anonymous identity: status %d", resp.StatusCode)
+	}
+	var rows []AnonymousIdentityRecord
+	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (c *SupabaseClient) InsertIdentityRepoHash(ctx context.Context, publicHash, tokenHash, owner, repo string) error {
+	record := IdentityRepoHashRecord{
+		PublicHash: publicHash,
+		TokenHash:  tokenHash,
+		Owner:      owner,
+		Repo:       repo,
+		CreatedAt:  time.Now(),
+	}
+	jsonData, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	url := fmt.Sprintf("%s/rest/v1/identity_repo_hashes", c.URL)
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Prefer", "return=minimal")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusConflict {
+		return fmt.Errorf("failed to insert identity repo hash: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func (c *SupabaseClient) GetIdentityRepoHash(ctx context.Context, tokenHash, owner, repo string) (*IdentityRepoHashRecord, error) {
+	url := fmt.Sprintf("%s/rest/v1/identity_repo_hashes?select=public_hash,token_hash,owner,repo,created_at&token_hash=eq.%s&owner=eq.%s&repo=eq.%s&limit=1", c.URL, url.QueryEscape(tokenHash), url.QueryEscape(owner), url.QueryEscape(repo))
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to get identity repo hash: status %d", resp.StatusCode)
+	}
+	var rows []IdentityRepoHashRecord
+	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (c *SupabaseClient) GetIdentityRepoHashByPublicHash(ctx context.Context, publicHash string) (*IdentityRepoHashRecord, error) {
+	url := fmt.Sprintf("%s/rest/v1/identity_repo_hashes?select=public_hash,token_hash,owner,repo,created_at&public_hash=eq.%s&limit=1", c.URL, url.QueryEscape(publicHash))
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to get identity repo hash: status %d", resp.StatusCode)
+	}
+	var rows []IdentityRepoHashRecord
+	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (c *SupabaseClient) BlockAnonymousIdentity(ctx context.Context, tokenHash, reason string) error {
+	now := time.Now()
+	payload := map[string]interface{}{
+		"status":     "blocked",
+		"reason":     reason,
+		"updated_at": now,
+		"blocked_at": now,
+	}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	url := fmt.Sprintf("%s/rest/v1/anonymous_identities?token_hash=eq.%s&status=eq.active", c.URL, url.QueryEscape(tokenHash))
+	req, err := http.NewRequest("PATCH", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Prefer", "return=minimal")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("failed to block anonymous identity: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func (c *SupabaseClient) UnblockAnonymousIdentity(ctx context.Context, tokenHash string) error {
+	payload := map[string]interface{}{
+		"status":     "active",
+		"reason":     "",
+		"updated_at": time.Now(),
+		"blocked_at": nil,
+	}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	url := fmt.Sprintf("%s/rest/v1/anonymous_identities?token_hash=eq.%s", c.URL, url.QueryEscape(tokenHash))
+	req, err := http.NewRequest("PATCH", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Prefer", "return=minimal")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("failed to unblock anonymous identity: status %d", resp.StatusCode)
+	}
+	return nil
 }

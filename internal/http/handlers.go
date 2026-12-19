@@ -2646,12 +2646,18 @@ func GitLabWikiProxyHandler(c *gin.Context) {
 	c.Data(http.StatusOK, resp.Header.Get("Content-Type"), body)
 }
 
-func formatCommentLegend(hash string, karma int, reportURL string, isOP bool) string {
+func commentAvatarURL(hash string, prov provider.Provider) string {
+	if _, ok := prov.(*cbprovider.CodebergProvider); ok {
+		return codebergAvatarURL(hash)
+	}
+	return gosterAvatarURL(hash)
+}
+
+func formatCommentLegend(hash string, karma int, reportURL string, isOP bool, avatarURL string) string {
 	mid := gosterAlias(hash)
 	if isOP {
 		mid += " · OP"
 	}
-	avatarURL := gosterAvatarURL(hash)
 	// Avatar (clickable) + identity on the same line so it renders next to the name.
 	return fmt.Sprintf(
 		"\n\n---\n[<img src=\"%s\" width=\"20\" height=\"20\" align=\"absmiddle\" alt=\"%s avatar\" />](https://gitgost.livrasand.com) `goster-%s`[^1] · **%s** · karma **%d** · [Report](%s)\n\n%s",
@@ -2970,11 +2976,11 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
 	isOP := isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash) || isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, threadHash)
-	legend := formatCommentLegend(hash, karma, reportURL, isOP)
+	prov := providerFromPath(c.Request.URL.Path)
+	legend := formatCommentLegend(hash, karma, reportURL, isOP, commentAvatarURL(hash, prov))
 	bodyWithLegend := req.Body + legend
 	_ = identity
 
-	prov := providerFromPath(c.Request.URL.Path)
 	if req.GitHubToken != "" {
 		if _, ok := prov.(*ghprovider.GitHubProvider); ok {
 			commentURL, err := github.CreateAnonymousCommentWithToken(owner, repo, number, bodyWithLegend, req.GitHubToken)
@@ -3127,11 +3133,11 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
 	isOP := isThreadAuthor(c.Request.Context(), "pr", owner, repo, number, hash) || isThreadAuthor(c.Request.Context(), "pr", owner, repo, number, threadHash)
-	legend := formatCommentLegend(hash, karma, reportURL, isOP)
+	prov := providerFromPath(c.Request.URL.Path)
+	legend := formatCommentLegend(hash, karma, reportURL, isOP, commentAvatarURL(hash, prov))
 	bodyWithLegend := req.Body + legend
 	_ = identity
 
-	prov := providerFromPath(c.Request.URL.Path)
 	if req.GitHubToken != "" {
 		if _, ok := prov.(*ghprovider.GitHubProvider); ok {
 			commentURL, err := github.CreateAnonymousPRCommentWithToken(owner, repo, number, bodyWithLegend, req.GitHubToken)
@@ -3263,11 +3269,11 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 	reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
 
 	isOP := isThreadAuthor(c.Request.Context(), "discussion", owner, repo, number, hash) || isThreadAuthor(c.Request.Context(), "discussion", owner, repo, number, threadHash)
-	legend := formatCommentLegend(hash, karma, reportURL, isOP)
+	prov := providerFromPath(c.Request.URL.Path)
+	legend := formatCommentLegend(hash, karma, reportURL, isOP, commentAvatarURL(hash, prov))
 	bodyWithLegend := req.Body + legend
 	_ = identity
 
-	prov := providerFromPath(c.Request.URL.Path)
 	if req.GitHubToken != "" {
 		if _, ok := prov.(*ghprovider.GitHubProvider); ok {
 			commentURL, err := github.CreateAnonymousDiscussionCommentWithToken(owner, repo, number, bodyWithLegend, req.GitHubToken)

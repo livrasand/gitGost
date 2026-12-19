@@ -1,7 +1,9 @@
 package http
 
 import (
+	"crypto/md5"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math"
 	"net/http"
@@ -20,6 +22,11 @@ func gosterAvatarURL(hash string) string {
 	}
 	// Served by this instance so avatars render reliably (no third-party dependency).
 	return "https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg"
+}
+
+func codebergAvatarURL(hash string) string {
+	sum := md5.Sum([]byte(hash))
+	return "https://www.gravatar.com/avatar/" + hex.EncodeToString(sum[:]) + "?d=identicon&s=40"
 }
 
 func GosterAvatarHandler(c *gin.Context) {

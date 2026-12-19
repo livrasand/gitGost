@@ -449,6 +449,36 @@ func WriteSidebandFlush(w io.Writer, band byte) error {
 	return err
 }
 
+func startSidebandKeepAlive(w http.ResponseWriter, message string, interval time.Duration) func() {
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				var buf bytes.Buffer
+				WriteSidebandLine(&buf, 2, message)
+				if _, err := w.Write(buf.Bytes()); err != nil {
+					return
+				}
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() { close(done) })
+		<-stopped
+	}
+}
+
 func ReceivePackDiscoveryHandler(c *gin.Context) {
 	owner := c.Param("owner")
 	repo := c.Param("repo")
@@ -651,6 +681,9 @@ func ReceivePackHandler(c *gin.Context) {
 	c.Writer.Flush()
 	response.Reset()
 
+	stopKeepAlive := startSidebandKeepAlive(c.Writer, "remote: gitGost: Still processing, please wait...", 10*time.Second)
+	defer stopKeepAlive()
+
 	newSHA, commitMessage, receivedPRHash, githubToken, err := git.ReceivePack(tempDir, body, owner, repo, prov.CloneURL(owner, repo), prov.TokenEnvVar(), "")
 	if err != nil {
 		utils.Log("Error receiving pack: %v", err)
@@ -659,6 +692,7 @@ func ReceivePackHandler(c *gin.Context) {
 		_ = WriteSidebandFlush(&response, 1)
 		WriteSidebandLine(&response, 3, fmt.Sprintf("unpack error: %v", err))
 		WritePktLine(&response, "")
+		stopKeepAlive()
 		c.Writer.Write(response.Bytes())
 		return
 	}
@@ -680,6 +714,7 @@ func ReceivePackHandler(c *gin.Context) {
 		_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 		WriteSidebandLine(&response, 3, fmt.Sprintf("error creating fork: %v", err))
 		WritePktLine(&response, "")
+		stopKeepAlive()
 		c.Writer.Write(response.Bytes())
 		return
 	}
@@ -707,6 +742,7 @@ func ReceivePackHandler(c *gin.Context) {
 				_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 				WriteSidebandLine(&response, 3, fmt.Sprintf("error pushing update: %v", err))
 				WritePktLine(&response, "")
+				stopKeepAlive()
 				c.Writer.Write(response.Bytes())
 				return
 			}
@@ -730,6 +766,7 @@ func ReceivePackHandler(c *gin.Context) {
 					_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 					WriteSidebandLine(&response, 3, fmt.Sprintf("error creating PR: %v", err))
 					WritePktLine(&response, "")
+					stopKeepAlive()
 					c.Writer.Write(response.Bytes())
 					return
 				}
@@ -753,6 +790,7 @@ func ReceivePackHandler(c *gin.Context) {
 			_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 			WriteSidebandLine(&response, 3, fmt.Sprintf("error pushing to fork: %v", err))
 			WritePktLine(&response, "")
+			stopKeepAlive()
 			c.Writer.Write(response.Bytes())
 			return
 		}
@@ -775,6 +813,7 @@ func ReceivePackHandler(c *gin.Context) {
 			_ = WriteSidebandPktLine(&response, 1, "unpack ok")
 			WriteSidebandLine(&response, 3, fmt.Sprintf("error creating PR: %v", err))
 			WritePktLine(&response, "")
+			stopKeepAlive()
 			c.Writer.Write(response.Bytes())
 			return
 		}
@@ -883,6 +922,7 @@ func ReceivePackHandler(c *gin.Context) {
 	_ = WriteSidebandFlush(&response, 1)
 	WritePktLine(&response, "")
 
+	stopKeepAlive()
 	c.Writer.Write(response.Bytes())
 	c.Writer.Flush()
 

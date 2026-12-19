@@ -7,16 +7,21 @@ import (
 	"testing"
 
 	"github.com/livrasand/gitGost/internal/github"
+	"github.com/livrasand/gitGost/internal/provider"
+	cbprovider "github.com/livrasand/gitGost/internal/provider/codeberg"
+	gtprovider "github.com/livrasand/gitGost/internal/provider/gitea"
+	ghprovider "github.com/livrasand/gitGost/internal/provider/github"
+	glprovider "github.com/livrasand/gitGost/internal/provider/gitlab"
 )
 
 func TestFormatCommentLegend(t *testing.T) {
 	hash := "f18f58f722ae12b8"
 	reportURL := "https://gitgost.livrasand.com/v1/moderation/report?hash=" + hash
-	got := formatCommentLegend(hash, 1, reportURL, false)
+	got := formatCommentLegend(hash, 1, reportURL, false, gosterAvatarURL(hash))
 
 	for _, want := range []string{
 		"\n\n---\n",
-		"[<img src=\"https://gitgost.livrasand.com/v1/avatar/beam/" + hash + ".svg\"",
+		"[<img src=\"" + gosterAvatarURL(hash) + "\"",
 		"**lucky-walrus**",
 		"karma **1**",
 		"[Report](" + reportURL + ")",
@@ -27,7 +32,7 @@ func TestFormatCommentLegend(t *testing.T) {
 		}
 	}
 
-	opGot := formatCommentLegend(hash, 1, reportURL, true)
+	opGot := formatCommentLegend(hash, 1, reportURL, true, gosterAvatarURL(hash))
 	if !strings.Contains(opGot, "**lucky-walrus · OP**") {
 		t.Fatalf("OP legend missing OP mark: %q", opGot)
 	}
@@ -39,6 +44,18 @@ func TestFormatCommentLegend(t *testing.T) {
 	}
 	if !strings.Contains(updated, github.CommentFootnote()) {
 		t.Fatalf("expected CommentFootnote to be preserved after karma update, got: %q", updated)
+	}
+}
+
+func TestCommentAvatarURL(t *testing.T) {
+	hash := "f18f58f722ae12b8"
+	for _, prov := range []provider.Provider{ghprovider.New(), glprovider.New(), gtprovider.New()} {
+		if got := commentAvatarURL(hash, prov); got != gosterAvatarURL(hash) {
+			t.Fatalf("avatar URL = %q; want %q", got, gosterAvatarURL(hash))
+		}
+	}
+	if got := commentAvatarURL(hash, cbprovider.New()); got != codebergAvatarURL(hash) {
+		t.Fatalf("Codeberg avatar URL = %q; want %q", got, codebergAvatarURL(hash))
 	}
 }
 

@@ -33,6 +33,7 @@ Level: serious / production. Aimed at operators and contributors seeking anonymi
 - **Metadata stripping**: name, email, and commit timestamps are normalized before pushing.
 - **Limits and sanitation**: repo/commit size caps, ref validation to reduce anomalous signals and abuse.
 - **Reduce direct correlation**: the public PR time reflects the push to gitGost, not the local work time; buffers/queues are recommended for operators.
+- **Abuse blocking with anonymous identity**: the server can create a stable anonymous identity for moderation. It stores only a SHA-256 hash of the identity token, not the token itself. The public hash is different per repository, so outside observers cannot easily connect the same identity across repositories.
 
 ## What we do NOT mitigate (important)
 
@@ -43,6 +44,51 @@ Level: serious / production. Aimed at operators and contributors seeking anonymi
 - **Commit style**: language, format, or emojis in the message can be identifiable stylometry.
 - **Private repos or hostile operators**: if the operator keeps logs or adds traces, they can identify you.
 - **Platform attacks**: compromises in GitHub, MITM, or operator infrastructure are out of scope.
+- **Lost identity token**: the identity token works like a secret key. If a user loses it, gitGost cannot recover it safely without adding personal data. Recovery based on IP, browser data, or personal data is not used.
+- **New identity after a block**: a blocked person may try to create a new anonymous identity. Identity blocking helps, but it is not enough alone. IP/rate limits and abuse detection are still needed as extra defenses.
+
+## Anonymous moderation identity
+
+This design is for abuse control (issue 294). It is meant to stop abuse while keeping privacy.
+
+### Identity data
+
+- `identity_token`: random secret created by the server with `crypto/rand` (32 bytes). It is shown to the client once. It is not stored in the database.
+- `token_hash`: SHA-256 hash of the token. This is what the server stores.
+- `public_hash`: code shown in a repository. It is derived per repository from the internal identity and `owner/repo`.
+- Moderation state: `active` or `blocked`, short reason, and timestamps.
+
+### Security rules
+
+- Treat `identity_token` like a password or API key.
+- Send it only over HTTPS.
+- Do not put it in URLs, query params, logs, or error messages.
+- Do not accept a random token from the client as a new trusted identity. A token is valid only if its hash already exists.
+- The server must not expose service-role database keys to clients.
+- Blocking/unblocking must be done by trusted server logic only.
+- A blocked identity must be checked before expensive work starts (especially `git push`).
+
+### Privacy tradeoff
+
+- A stable public hash inside the same repository makes moderation possible.
+- A per-repository public hash reduces easy tracking across repositories.
+- The server can still link repo hashes to the same internal identity for global blocking. This is a moderation tradeoff and must be used only for abuse control.
+
+### Authorization order
+
+For write actions, checks should run in this order:
+
+1. Identity check.
+2. Identity status (blocked/active).
+3. Action permission (repo rules, thread owner rules).
+4. Rate limits and abuse limits.
+5. Business action.
+
+`active` does not mean every action is allowed.
+
+### Git push note
+
+`git push` uses Git Smart HTTP, not a normal JSON body. The identity token needs a safe HTTP header flow (for example `X-GitGost-Identity`). This needs a proof of concept before full use, to confirm it works with supported Git clients and does not leak in logs.
 
 ## Recommended practices
 

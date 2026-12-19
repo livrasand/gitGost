@@ -16,6 +16,18 @@ To report a security issue, please [open a security advisory](https://github.com
 - Potential impact.
 - Suggested mitigations (optional).
 
+## Anonymous moderation identity (issue 294)
+
+gitGost is adding a server-managed anonymous identity for abuse control.
+
+- The identity token is random (32 bytes) and must be treated like a password/API key.
+- The server stores only a SHA-256 hash of the token. The original token is not stored.
+- The public hash shown to users is different per repository.
+- Blocking is applied to the internal identity, not by IP and not by a token the client can invent.
+- The token must never appear in URLs, query params, logs, or error messages.
+- For `git push` (Git Smart HTTP), the identity token needs a safe header flow and must be checked before expensive work starts.
+- Identity checks are separate from action permissions and rate limits: an active identity can still be denied by repo rules or limits.
+
 ## Response Timeline
 - Acknowledgment of receipt within 7 business days.
 - Status updates every 7-14 days.

@@ -45,9 +45,10 @@ To understand how anonymity is achieved, here is the exact lifecycle of a `git p
 * Local Git configuration signatures
 
 
-4. **Hash Generation:** gitGost generates a cryptographic, anonymous hash (HMAC-SHA256) to represent the session/user without tying it to an identity.
-5. **Infrastructure Proxying:** gitGost creates a temporary fork of the target repository under the neutral `@gitgost-anonymous` service account.
-6. **Delivery:** The sanitized commits are pushed to the temporary fork, and a Pull Request is opened on the original target repository.
+4. **Anonymous identity:** For moderation and abuse control, gitGost can create a server-managed anonymous identity. The server creates a random identity token (32 random bytes) and gives it to the client. The server stores only a SHA-256 hash of that token, never the token itself.
+5. **Public hash per repository:** The public hash shown in a repository is derived from the internal identity and the repository name. The same identity gets a different public hash in each repository. This helps moderation inside one repository and makes cross-repo tracking harder.
+6. **Infrastructure Proxying:** gitGost creates a temporary fork of the target repository under the neutral `@gitgost-anonymous` service account.
+7. **Delivery:** The sanitized commits are pushed to the temporary fork, and a Pull Request is opened on the original target repository.
 
 ## Data Storage & Retention
 
@@ -60,9 +61,10 @@ We operate on a strict data-minimization principle. We cannot leak what we do no
 | **Real Name** | ❌ **No** | Stripped from the commit payload before processing. |
 | **Local Git Config** | ❌ **No** | Ignored and stripped during the push payload rewrite. |
 | **Original Commits** | ❌ **No** | Only the anonymized, rewritten commits are pushed out. The originals are destroyed in memory. |
-| **PR URL** | ✅ **Yes** | Saved to provide you with the link to your successful anonymous contribution. |
-| **Anonymous Hash** | ✅ **Yes** | Stored to allow you to interact with your PR/Issue and to maintain the karma/moderation system. |
-| **Aggregated Stats** | ✅ **Yes** | General counters (e.g., total anonymous PRs opened) are kept for project metrics. |
+| **PR URL** | **Yes** | Saved to provide you with the link to your successful anonymous contribution. |
+| **Anonymous Hash** | **Yes** | Stored to allow you to interact with your PR/Issue and to maintain the karma/moderation system. For stable moderation, the public hash shown to users is derived per repository from an internal anonymous identity. The server stores only a hash of the identity token, not the token itself. |
+| **Identity moderation state** | **Yes** | Stored to apply abuse controls: active/blocked status, a short reason, and timestamps. No real name, email, account, or permanent IP is stored for this identity. |
+| **Aggregated Stats** | **Yes** | General counters (e.g., total anonymous PRs opened) are kept for project metrics. |
 
 ## Trust Boundaries & Limits
 
@@ -102,9 +104,36 @@ Our operational infrastructure is designed to be minimal and resilient:
 
     Supabase / PostgreSQL (Persistence Layer)
        │
-       └─ Stores cryptographic hashes, PR URLs, and Karma counts. No PII.
+       └─ Stores PR URLs, moderation state, and anonymous identity hashes. No PII.
 
 ```
+
+## Anonymous Identity for Moderation
+
+gitGost needs a way to stop abuse without asking for real accounts. For that, it uses a server-managed anonymous identity.
+
+- The server creates a random identity token with `crypto/rand` (32 bytes).
+- The client keeps that token as a secret. It works like a password for that anonymous identity.
+- The server stores only `SHA-256(identity_token)`. The original token is not stored.
+- The public hash shown in a repo is derived from the internal identity and the repo (`owner/repo`). This means one identity can have a different public hash in each repo.
+- A block is applied to the internal identity. That stops abuse across repos, while the public hash shown to users stays repo-scoped.
+- The identity token is never written to URLs, logs, or error messages.
+
+### Checks for write actions
+
+Write actions should be checked in this order:
+
+1. Identity check (token present/valid, or create a new identity).
+2. Identity status (active or blocked).
+3. Action permission (repo rules, thread ownership when needed).
+4. Rate limits and abuse limits.
+5. Business action (create issue/comment/PR/push).
+
+`active` does not mean "allowed to do everything". It only means the identity is not blocked.
+
+### Git push
+
+Git push uses the Git Smart HTTP protocol, not a normal JSON API. The identity token must be sent in an HTTP header (for example `X-GitGost-Identity`) and must be checked before expensive push work starts. This flow needs a small proof of concept before full rollout.
 
 ## Reproducible Verification (Don't Trust, Verify)
 

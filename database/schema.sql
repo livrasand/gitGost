@@ -116,6 +116,49 @@ CREATE POLICY "Allow public read thread_authors" ON thread_authors
     FOR SELECT
     USING (true);
 
+CREATE TABLE IF NOT EXISTS anonymous_identities (
+    token_hash TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'active',
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    blocked_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_anonymous_identities_status ON anonymous_identities(status);
+
+ALTER TABLE anonymous_identities ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anonymous insert anonymous_identities" ON anonymous_identities
+    FOR INSERT
+    WITH CHECK (true);
+CREATE POLICY "Allow anonymous update anonymous_identities" ON anonymous_identities
+    FOR UPDATE
+    USING (true)
+    WITH CHECK (true);
+CREATE POLICY "Allow public read anonymous_identities" ON anonymous_identities
+    FOR SELECT
+    USING (true);
+
+CREATE TABLE IF NOT EXISTS identity_repo_hashes (
+    public_hash TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (token_hash, owner, repo)
+);
+
+CREATE INDEX IF NOT EXISTS idx_identity_repo_hashes_token_hash ON identity_repo_hashes(token_hash);
+CREATE INDEX IF NOT EXISTS idx_identity_repo_hashes_repo ON identity_repo_hashes(owner, repo);
+
+ALTER TABLE identity_repo_hashes ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anonymous insert identity_repo_hashes" ON identity_repo_hashes
+    FOR INSERT
+    WITH CHECK (true);
+CREATE POLICY "Allow public read identity_repo_hashes" ON identity_repo_hashes
+    FOR SELECT
+    USING (true);
+
 -- EthicalMetrics pageviews (aggregated by minute, privacy-preserving)
 CREATE TABLE IF NOT EXISTS ethicalmetrics_pageviews (
     site_key TEXT NOT NULL,

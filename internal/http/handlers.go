@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/livrasand/gitGost/internal/clientip"
 	"html/template"
@@ -2741,7 +2742,7 @@ func CloseAnonymousIssueHandler(c *gin.Context) {
 			if reason == "duplicate" {
 				resp["duplicate_of"] = req.DuplicateOf
 			}
-			c.JSON(http.StatusOK, resp)
+			c.JSON(http.StatusOK, withIdentityToken(resp, identity))
 			return
 		}
 	}
@@ -2761,7 +2762,7 @@ func CloseAnonymousIssueHandler(c *gin.Context) {
 	if reason == "duplicate" {
 		resp["duplicate_of"] = req.DuplicateOf
 	}
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, withIdentityToken(resp, identity))
 }
 
 func DeleteAnonymousIssueHandler(c *gin.Context) {
@@ -2809,7 +2810,7 @@ func DeleteAnonymousIssueHandler(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"number": number, "deleted": true, "hash": hash})
+			c.JSON(http.StatusOK, withIdentityToken(gin.H{"number": number, "deleted": true, "hash": hash}, identity))
 			return
 		}
 	}
@@ -2819,7 +2820,7 @@ func DeleteAnonymousIssueHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"number": number, "deleted": true, "hash": hash})
+	c.JSON(http.StatusOK, withIdentityToken(gin.H{"number": number, "deleted": true, "hash": hash}, identity))
 }
 
 func DeleteAnonymousCommentHandler(c *gin.Context) {
@@ -2878,7 +2879,7 @@ func DeleteAnonymousCommentHandler(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"deleted": true, "hash": hash})
+			c.JSON(http.StatusOK, withIdentityToken(gin.H{"deleted": true, "hash": hash}, identity))
 			return
 		}
 	}
@@ -2888,7 +2889,192 @@ func DeleteAnonymousCommentHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true, "hash": hash})
+	c.JSON(http.StatusOK, withIdentityToken(gin.H{"deleted": true, "hash": hash}, identity))
+}
+
+type editIssueRequest struct {
+	Title         string `json:"title,omitempty"`
+	Body          string `json:"body"`
+	UserToken     string `json:"user_token"`
+	GitHubToken   string `json:"github_token,omitempty"`
+	CaptchaToken  string `json:"captcha_token"`
+	IdentityToken string `json:"identity_token"`
+}
+
+type editCommentRequest struct {
+	Body          string `json:"body"`
+	UserToken     string `json:"user_token"`
+	GitHubToken   string `json:"github_token,omitempty"`
+	CaptchaToken  string `json:"captcha_token"`
+	IdentityToken string `json:"identity_token"`
+}
+
+// editHashCandidates returns the ownership hashes a client may prove with.
+// Creation stores the identity's public hash when an identity is present and
+// the token-derived hash otherwise, so both are accepted here.
+func editHashCandidates(owner, repo string, number int, userToken, publicHash string) []string {
+	derived := deriveHash(owner, repo, number, userToken)
+	if publicHash != "" && publicHash != derived {
+		return []string{publicHash, derived}
+	}
+	return []string{derived}
+}
+
+// EditAnonymousIssueHandler updates the body (and optionally the title) of an
+// anonymous issue. Only the thread author may edit.
+func EditAnonymousIssueHandler(c *gin.Context) {
+	if isPanicMode() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	var req editIssueRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	identity, publicHash, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	if policyRejected(c, "issues") {
+		return
+	}
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
+		return
+	}
+	if strings.TrimSpace(req.Body) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "body is required"})
+		return
+	}
+	userToken := strings.TrimSpace(req.UserToken)
+	if !isValidUserToken(userToken) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token is required"})
+		return
+	}
+
+	var hash string
+	for _, candidate := range editHashCandidates(owner, repo, number, userToken, publicHash) {
+		if isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, candidate) {
+			hash = candidate
+			break
+		}
+	}
+	if hash == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only the anonymous issue author can edit this issue"})
+		return
+	}
+
+	prov := providerFromPath(c.Request.URL.Path)
+	editor, ok := prov.(provider.AnonymousEditor)
+	if !ok {
+		c.JSON(http.StatusNotImplemented, gin.H{"error": "editing is not supported on this provider"})
+		return
+	}
+	if err := editor.EditAnonymousIssue(owner, repo, number, req.Title, req.Body, req.GitHubToken); err != nil {
+		utils.Log("Error editing issue: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, withIdentityToken(gin.H{"number": number, "edited": true, "hash": hash}, identity))
+}
+
+// EditAnonymousCommentHandler replaces the body of an anonymous comment. The
+// comment must carry the caller's ownership hash.
+func EditAnonymousCommentHandler(c *gin.Context) {
+	if isPanicMode() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service temporarily suspended"})
+		return
+	}
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	var req editCommentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	identity, publicHash, _, ok := resolveIdentityForAction(c, req.IdentityToken, owner, repo)
+	if !ok {
+		return
+	}
+	if policyRejected(c, "comments") {
+		return
+	}
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid issue number"})
+		return
+	}
+	commentID, err := strconv.ParseInt(c.Param("comment_id"), 10, 64)
+	if err != nil || commentID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid comment id"})
+		return
+	}
+	if strings.TrimSpace(req.Body) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "body is required"})
+		return
+	}
+	userToken := strings.TrimSpace(req.UserToken)
+	if !isValidUserToken(userToken) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "user_token is required"})
+		return
+	}
+
+	prov := providerFromPath(c.Request.URL.Path)
+	editor, ok := prov.(provider.AnonymousEditor)
+	if !ok {
+		c.JSON(http.StatusNotImplemented, gin.H{"error": "editing is not supported on this provider"})
+		return
+	}
+
+	// The legend is rebuilt with the same hash so the ownership marker survives
+	// the edit. Karma is read, not incremented: an edit is not a new contribution.
+	var editErr error
+	var usedHash string
+	for _, hash := range editHashCandidates(owner, repo, number, userToken, publicHash) {
+		reports := getReportCountWithWindow(c.Request.Context(), hash)
+		if reports > 5 {
+			blockedIdentityResponse(c, hash)
+			return
+		}
+		karma := getKarma(c.Request.Context(), hash)
+		reportURL := fmt.Sprintf("%s://%s/v1/moderation/report?hash=%s", getScheme(c.Request), c.Request.Host, hash)
+		isOP := isThreadAuthor(c.Request.Context(), "issue", owner, repo, number, hash)
+		legend := formatCommentLegend(hash, karma, reportURL, isOP, commentAvatarURL(hash, prov))
+
+		editErr = editor.EditAnonymousComment(owner, repo, number, commentID, hash, req.Body+legend, req.GitHubToken)
+		if editErr == nil {
+			usedHash = hash
+			break
+		}
+		if !errors.Is(editErr, github.ErrCommentNotOwned) {
+			break
+		}
+	}
+	if editErr != nil {
+		utils.Log("Error editing comment: %v", editErr)
+		status := http.StatusBadRequest
+		if errors.Is(editErr, github.ErrCommentNotOwned) {
+			status = http.StatusForbidden
+		}
+		c.JSON(status, gin.H{"error": editErr.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, withIdentityToken(gin.H{"comment_id": commentID, "edited": true, "hash": usedHash}, identity))
+}
+
+// withIdentityToken adds the caller's identity token to a response so later
+// requests can reuse the same anonymous identity (for example, to comment as
+// the same contributor across threads). The token is echoed back only; the
+// server does not reveal tokens belonging to other identities.
+func withIdentityToken(resp gin.H, identity *anonymousIdentity) gin.H {
+	if identity != nil && identity.Token != "" {
+		resp["identity_token"] = identity.Token
+	}
+	return resp
 }
 
 func CreateAnonymousCommentHandler(c *gin.Context) {
@@ -2995,7 +3181,7 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 				}
 			}
 			publishIssueCommentNtfy(owner, repo, number, commentURL)
-			c.JSON(http.StatusOK, gin.H{
+			c.JSON(http.StatusOK, withIdentityToken(gin.H{
 				"comment_url":  commentURL,
 				"hash":         hash,
 				"karma":        karma,
@@ -3003,7 +3189,7 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 				"is_op":        isOP,
 				"user_token":   userToken,
 				"appeal_token": generateAppealToken(hash),
-			})
+			}, identity))
 			return
 		}
 	}
@@ -3031,7 +3217,7 @@ func CreateAnonymousCommentHandler(c *gin.Context) {
 		"appeal_token": generateAppealToken(hash),
 	}
 
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, withIdentityToken(resp, identity))
 }
 
 func publishIssueCommentNtfy(owner, repo string, number int, commentURL string) {
@@ -3151,7 +3337,7 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 					utils.Log("Error recording PR comment in DB: %v", err)
 				}
 			}
-			c.JSON(http.StatusOK, gin.H{
+			c.JSON(http.StatusOK, withIdentityToken(gin.H{
 				"comment_url":  commentURL,
 				"hash":         hash,
 				"karma":        karma,
@@ -3159,7 +3345,7 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 				"is_op":        isOP,
 				"user_token":   userToken,
 				"appeal_token": generateAppealToken(hash),
-			})
+			}, identity))
 			return
 		}
 	}
@@ -3176,7 +3362,7 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	c.JSON(http.StatusOK, withIdentityToken(gin.H{
 		"comment_url":  commentURL,
 		"hash":         hash,
 		"karma":        karma,
@@ -3184,7 +3370,7 @@ func CreateAnonymousPRCommentHandler(c *gin.Context) {
 		"is_op":        isOP,
 		"user_token":   userToken,
 		"appeal_token": generateAppealToken(hash),
-	})
+	}, identity))
 }
 
 func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
@@ -3287,7 +3473,7 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 					utils.Log("Error recording discussion comment in DB: %v", err)
 				}
 			}
-			c.JSON(http.StatusOK, gin.H{
+			c.JSON(http.StatusOK, withIdentityToken(gin.H{
 				"comment_url":  commentURL,
 				"hash":         hash,
 				"karma":        karma,
@@ -3295,7 +3481,7 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 				"is_op":        isOP,
 				"user_token":   userToken,
 				"appeal_token": generateAppealToken(hash),
-			})
+			}, identity))
 			return
 		}
 	}
@@ -3312,7 +3498,7 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	c.JSON(http.StatusOK, withIdentityToken(gin.H{
 		"comment_url":  commentURL,
 		"hash":         hash,
 		"karma":        karma,
@@ -3320,7 +3506,7 @@ func CreateAnonymousDiscussionCommentHandler(c *gin.Context) {
 		"is_op":        isOP,
 		"user_token":   userToken,
 		"appeal_token": generateAppealToken(hash),
-	})
+	}, identity))
 }
 
 func renderReportForm(c *gin.Context, hash string, reports int, state, err, reportToken string) {
@@ -7066,6 +7252,75 @@ func getTrendingCodeberg(sort string, perPage, page int) []gin.H {
 
 func getTrendingGitea(sort string, perPage, page int) []gin.H {
 	return getTrendingForgejo(sort, perPage, page, giteaconf.APIBase(), giteaconf.TokenEnvVar, "gitea", "/gt")
+}
+
+// writeMarkdownAttachment sends markdown as a file download. The file name is
+// reduced to safe characters and always ends in .md.
+func writeMarkdownAttachment(c *gin.Context, baseName, content string) {
+	var safe strings.Builder
+	for _, r := range strings.TrimSuffix(strings.TrimSuffix(baseName, ".markdown"), ".md") {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			safe.WriteRune(r)
+		}
+	}
+	name := safe.String()
+	if name == "" {
+		name = "template"
+	}
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, name))
+	c.Data(http.StatusOK, "text/markdown; charset=utf-8", []byte(content))
+}
+
+// GetIssueTemplateMarkdownHandler downloads one issue template as markdown.
+func GetIssueTemplateMarkdownHandler(c *gin.Context) {
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+	filename := c.Param("filename")
+
+	prov := providerFromPath(c.Request.URL.Path)
+	if _, ok := prov.(*ghprovider.GitHubProvider); !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "issue templates only supported for GitHub"})
+		return
+	}
+
+	content, err := github.GetIssueTemplateMarkdown(owner, repo, filename)
+	switch {
+	case errors.Is(err, github.ErrInvalidTemplateName):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template name"})
+		return
+	case errors.Is(err, github.ErrTemplateNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
+		return
+	case err != nil:
+		utils.Log("Error fetching issue template: %v", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "failed to fetch template"})
+		return
+	}
+	writeMarkdownAttachment(c, filename, content)
+}
+
+// GetPullRequestTemplateMarkdownHandler downloads the repository's PR template as markdown.
+func GetPullRequestTemplateMarkdownHandler(c *gin.Context) {
+	owner := c.Param("owner")
+	repo := c.Param("repo")
+
+	prov := providerFromPath(c.Request.URL.Path)
+	if _, ok := prov.(*ghprovider.GitHubProvider); !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "pull request templates only supported for GitHub"})
+		return
+	}
+
+	content, err := github.GetPullRequestTemplate(owner, repo)
+	switch {
+	case errors.Is(err, github.ErrTemplateNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "pull request template not found"})
+		return
+	case err != nil:
+		utils.Log("Error fetching pull request template: %v", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "failed to fetch template"})
+		return
+	}
+	writeMarkdownAttachment(c, "PULL_REQUEST_TEMPLATE", content)
 }
 
 func GetIssueTemplatesHandler(c *gin.Context) {

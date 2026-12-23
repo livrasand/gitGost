@@ -248,10 +248,6 @@ Set the same `IP_HMAC_CURRENT_KEY` on every app machine. Rate-limit counters are
 
 The resilient networking component formerly known as GREN (gitGost for Resilient Networking) is now **Git Uninterruptible Power Supply (Git UPS)**. Git UPS manages the network layer for Git operations — pausing, resuming, queuing, and retrying downloads/uploads in the background — without replacing Git itself. The client is written in Go with pre-compiled binaries for macOS, Windows, and Linux.
 
-## gitGost Forge is now [Espresso](https://github.com/livrasand/espresso). Here's what that means.
-
-gitGost Forge is now Espresso. Same mission, new name: keep your Git repositories on hardware you own and control. Your code, your device, your independence.
-
 ## Contributing
 
 ### Deploying Your Own Instance
@@ -261,6 +257,8 @@ I'd love it if you deployed your own version of this app! To do so currently wil
 Community instances are listed here. Submit a patchset to add your own self-hosted instance to that list.
 
 Hopefully a more comprehensive guide will be written at some point, but for now feel free to reach out to the [Issues](https://github.com/livrasand/gitGost/issues) if you have any questions.
+
+See [API examples (HTTPie)](docs/API_EXAMPLES.md) for commands covering each action.
 
 ### Contributing with Privacy
 
@@ -432,7 +430,7 @@ WSL2 has its own network stack separate from Windows, so anonymity is preserved 
 
 ## Disclaimer
 
-_gitGost does not host any content. All content on gitGost is from GitHub, GitLab, Codeberg, Gitea and Espresso. GitHub is a trademark of GitHub, Inc. GitLab es a trademark of GitLab Inc. Codeberg is a trademark of Codeberg e.V. Gitea is a trademark of the Gitea Authors. Espresso is a trademark of Espresso. Git is a trademark of the [Software Freedom Conservancy](http://sfconservancy.org/)._
+_gitGost does not host any content. All content on gitGost is from GitHub, GitLab, Codeberg and Gitea. GitHub is a trademark of GitHub, Inc. GitLab es a trademark of GitLab Inc. Codeberg is a trademark of Codeberg e.V. Gitea is a trademark of the Gitea Authors. Git is a trademark of the [Software Freedom Conservancy](http://sfconservancy.org/)._
 
 ### Political Neutrality and Legal Compliance
 

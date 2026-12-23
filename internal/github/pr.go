@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -1721,4 +1722,220 @@ func RenderMarkdownTemplateBody(template *IssueTemplate, values map[string]strin
 		content = strings.ReplaceAll(content, placeholder, value)
 	}
 	return content
+}
+
+// ErrCommentNotOwned is returned when an anonymous comment does not carry the
+// ownership hash supplied by the caller.
+var ErrCommentNotOwned = errors.New("comment does not belong to the provided token")
+
+// EditAnonymousIssueWithToken updates an anonymous issue's body (and title when
+// non-empty). Ownership is enforced by the caller via the thread-author record.
+func EditAnonymousIssueWithToken(owner, repo string, number int, title, body string, token string) error {
+	token = resolveGitHubToken(token)
+	if token == "" {
+		return fmt.Errorf("GITHUB_TOKEN not set")
+	}
+
+	payload := map[string]string{"body": body + AnonNotice()}
+	if strings.TrimSpace(title) != "" {
+		payload["title"] = title
+	}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d", owner, repo, number)
+	req, err := http.NewRequest("PATCH", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "gitGost")
+
+	resp, err := githubDo(req, token)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to edit issue: %s", resp.Status)
+	}
+	return nil
+}
+
+// EditAnonymousCommentWithToken replaces an anonymous comment's body after
+// verifying that the existing comment carries expectedHash.
+func EditAnonymousCommentWithToken(owner, repo string, commentID int64, expectedHash string, body string, token string) error {
+	token = resolveGitHubToken(token)
+	if token == "" {
+		return fmt.Errorf("GITHUB_TOKEN not set")
+	}
+
+	commentURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/comments/%d", owner, repo, commentID)
+	greq, err := http.NewRequest("GET", commentURL, nil)
+	if err != nil {
+		return err
+	}
+	greq.Header.Set("Accept", "application/vnd.github+json")
+	greq.Header.Set("User-Agent", "gitGost")
+	gresp, err := githubDo(greq, token)
+	if err != nil {
+		return err
+	}
+	var existing struct {
+		Body string `json:"body"`
+	}
+	_ = json.NewDecoder(gresp.Body).Decode(&existing)
+	gresp.Body.Close()
+	if gresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to fetch comment: %s", gresp.Status)
+	}
+	if expectedHash == "" || !strings.Contains(existing.Body, "goster-"+expectedHash) {
+		return ErrCommentNotOwned
+	}
+
+	jsonData, err := json.Marshal(map[string]string{"body": body})
+	if err != nil {
+		return err
+	}
+	preq, err := http.NewRequest("PATCH", commentURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	preq.Header.Set("Accept", "application/vnd.github+json")
+	preq.Header.Set("Content-Type", "application/json")
+	preq.Header.Set("User-Agent", "gitGost")
+	presp, err := githubDo(preq, token)
+	if err != nil {
+		return err
+	}
+	defer presp.Body.Close()
+	if presp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to edit comment: %s", presp.Status)
+	}
+	return nil
+}
+
+// ErrTemplateNotFound is returned when the requested template does not exist.
+var ErrTemplateNotFound = errors.New("template not found")
+
+// ErrInvalidTemplateName is returned for template names that could escape the
+// template directory or use an unsupported extension.
+var ErrInvalidTemplateName = errors.New("invalid template name")
+
+// validTemplateFilename accepts a bare file name from .github/ISSUE_TEMPLATE
+// with a supported extension. Anything containing a path separator is rejected.
+func validTemplateFilename(name string) bool {
+	if name == "" || len(name) > 255 || name == "." || name == ".." {
+		return false
+	}
+	for _, r := range name {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.') {
+			return false
+		}
+	}
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown") ||
+		strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml")
+}
+
+// IssueFormToMarkdown converts an issue form template into a markdown skeleton
+// with one heading per field. Descriptions and placeholders become HTML comments
+// so they are visible to the editor but not rendered on submission.
+func IssueFormToMarkdown(template *IssueTemplate) string {
+	var b strings.Builder
+	if template.About != "" {
+		b.WriteString(template.About)
+		b.WriteString("\n\n")
+	}
+	for _, field := range template.Body {
+		if field.Type == "markdown" {
+			if field.Attributes.Value != "" {
+				b.WriteString(field.Attributes.Value)
+				b.WriteString("\n\n")
+			}
+			continue
+		}
+		label := field.Attributes.Label
+		if label == "" {
+			label = field.ID
+		}
+		b.WriteString("### ")
+		b.WriteString(label)
+		b.WriteString("\n\n")
+		if d := field.Attributes.Description; d != "" {
+			b.WriteString("<!-- " + neutralizeComment(d) + " -->\n\n")
+		}
+		if p := field.Attributes.Placeholder; p != "" {
+			b.WriteString("<!-- e.g. " + neutralizeComment(p) + " -->\n\n")
+		}
+	}
+	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+// neutralizeComment keeps user-provided text from closing an HTML comment early.
+func neutralizeComment(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "--", "- -"), "\n", " ")
+}
+
+// GetIssueTemplateMarkdown returns one issue template from .github/ISSUE_TEMPLATE
+// as markdown. Markdown templates are returned without front matter; form
+// templates are converted with IssueFormToMarkdown.
+func GetIssueTemplateMarkdown(owner, repo, filename string) (string, error) {
+	if !validTemplateFilename(filename) {
+		return "", ErrInvalidTemplateName
+	}
+	token := tokenpool.NextGitHubToken()
+	item, err := githubGetContentItem(owner, repo, ".github/ISSUE_TEMPLATE/"+filename, token)
+	if err != nil {
+		return "", err
+	}
+	if item == nil || item.Type != "file" {
+		return "", ErrTemplateNotFound
+	}
+	raw := githubDecodeContent(item)
+	if raw == "" {
+		return "", ErrTemplateNotFound
+	}
+	lower := strings.ToLower(filename)
+	if strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown") {
+		tmpl := parseMarkdownIssueTemplate(*item, raw)
+		return tmpl.Content + "\n", nil
+	}
+	tmpl := parseIssueFormTemplate(*item, raw)
+	return IssueFormToMarkdown(&tmpl), nil
+}
+
+// pullRequestTemplatePaths lists the locations GitHub checks for a PR template,
+// in the order GitHub uses them.
+var pullRequestTemplatePaths = []string{
+	".github/PULL_REQUEST_TEMPLATE.md",
+	".github/pull_request_template.md",
+	"docs/PULL_REQUEST_TEMPLATE.md",
+	"docs/pull_request_template.md",
+	"PULL_REQUEST_TEMPLATE.md",
+	"pull_request_template.md",
+}
+
+// GetPullRequestTemplate returns the repository's single pull request template.
+// Multi-template directories (.github/PULL_REQUEST_TEMPLATE/) are not supported.
+func GetPullRequestTemplate(owner, repo string) (string, error) {
+	token := tokenpool.NextGitHubToken()
+	for _, p := range pullRequestTemplatePaths {
+		item, err := githubGetContentItem(owner, repo, p, token)
+		if err != nil {
+			return "", err
+		}
+		if item == nil || item.Type != "file" {
+			continue
+		}
+		raw := githubDecodeContent(item)
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		return strings.TrimSpace(raw) + "\n", nil
+	}
+	return "", ErrTemplateNotFound
 }

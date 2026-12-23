@@ -133,22 +133,61 @@ func (p *GitLabProvider) ForkRepo(owner, repo string) (string, error) {
 	return forkOwner, nil
 }
 
+// upstreamProjectID resolves the numeric GitLab project ID for owner/repo.
+// GitLab's merge request API expects numeric IDs for target_project_id.
+func upstreamProjectID(owner, repo string) (int64, error) {
+	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s", projectID(owner, repo))
+	req, err := http.NewRequest("GET", apiURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	authHeader(req)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("failed to look up GitLab project %s/%s: %s", owner, repo, resp.Status)
+	}
+
+	var project struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&project); err != nil {
+		return 0, err
+	}
+	if project.ID == 0 {
+		return 0, fmt.Errorf("could not resolve GitLab project ID for %s/%s", owner, repo)
+	}
+	return project.ID, nil
+}
+
 func (p *GitLabProvider) CreateMR(owner, repo, branch, forkOwner, commitMessage string) (string, error) {
 	t := token()
 	if t == "" {
 		return "", fmt.Errorf("GITLAB_TOKEN not set")
 	}
 
-	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/merge_requests", projectID(owner, repo))
+	targetID, err := upstreamProjectID(owner, repo)
+	if err != nil {
+		return "", err
+	}
+
+	// Cross-project MRs are created on the source (fork) project, which holds
+	// the pushed branch, and point at the upstream via target_project_id.
+	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/merge_requests", projectID(forkOwner, repo))
 
 	mrBody := commitMessage + github.AnonNotice()
 
 	payload := map[string]interface{}{
 		"source_branch":       branch,
 		"target_branch":       "main",
+		"target_project_id":   targetID,
 		"title":               "Anonymous contribution via gitGost",
 		"description":         mrBody,
-		"source_project_id":   fmt.Sprintf("%s/%s", forkOwner, repo),
 		"allow_collaboration": true,
 	}
 
@@ -171,9 +210,11 @@ func (p *GitLabProvider) CreateMR(owner, repo, branch, forkOwner, commitMessage 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusCreated {
-		var errResp map[string]interface{}
-		json.NewDecoder(resp.Body).Decode(&errResp)
-		return "", fmt.Errorf("failed to create GitLab MR: %s", resp.Status)
+		var errResp struct {
+			Message interface{} `json:"message"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return "", fmt.Errorf("failed to create GitLab MR: %s: %v", resp.Status, errResp.Message)
 	}
 
 	var result struct {
@@ -828,4 +869,83 @@ func extractGitLabNoteID(commentURL string) (int64, error) {
 		}
 	}
 	return 0, fmt.Errorf("invalid GitLab comment URL")
+}
+
+func (p *GitLabProvider) EditAnonymousIssue(owner, repo string, number int, title, body, _ string) error {
+	if token() == "" {
+		return fmt.Errorf("GITLAB_TOKEN not set")
+	}
+	payload := map[string]string{"description": body + github.AnonNotice()}
+	if strings.TrimSpace(title) != "" {
+		payload["title"] = title
+	}
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%d", projectID(owner, repo), number)
+	req, err := http.NewRequest("PUT", apiURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	authHeader(req)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to edit GitLab issue: %s", resp.Status)
+	}
+	return nil
+}
+
+func (p *GitLabProvider) EditAnonymousComment(owner, repo string, number int, commentID int64, expectedHash, body, _ string) error {
+	if token() == "" {
+		return fmt.Errorf("GITLAB_TOKEN not set")
+	}
+	noteURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/issues/%d/notes/%d", projectID(owner, repo), number, commentID)
+
+	greq, err := http.NewRequest("GET", noteURL, nil)
+	if err != nil {
+		return err
+	}
+	authHeader(greq)
+	gresp, err := httpClient.Do(greq)
+	if err != nil {
+		return err
+	}
+	var existing struct {
+		Body string `json:"body"`
+	}
+	_ = json.NewDecoder(gresp.Body).Decode(&existing)
+	gresp.Body.Close()
+	if gresp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to fetch GitLab note: %s", gresp.Status)
+	}
+	if expectedHash == "" || !strings.Contains(existing.Body, "goster-"+expectedHash) {
+		return github.ErrCommentNotOwned
+	}
+
+	jsonData, err := json.Marshal(map[string]string{"body": body})
+	if err != nil {
+		return err
+	}
+	preq, err := http.NewRequest("PUT", noteURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return err
+	}
+	authHeader(preq)
+	preq.Header.Set("Content-Type", "application/json")
+	presp, err := httpClient.Do(preq)
+	if err != nil {
+		return err
+	}
+	defer presp.Body.Close()
+	if presp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to edit GitLab comment: %s", presp.Status)
+	}
+	return nil
 }

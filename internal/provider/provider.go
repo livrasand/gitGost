@@ -14,6 +14,15 @@ type Ref struct {
 	SHA string
 }
 
+// AnonymousEditor is implemented by providers that support editing anonymous
+// issues and comments. Callers must verify ownership before invoking it.
+// tokenOverride, when non-empty, is a GitHub token supplied by the client and
+// is ignored by providers that use server-side credentials.
+type AnonymousEditor interface {
+	EditAnonymousIssue(owner, repo string, number int, title, body, tokenOverride string) error
+	EditAnonymousComment(owner, repo string, number int, commentID int64, expectedHash, body, tokenOverride string) error
+}
+
 type RepoPolicy struct {
 	DenyAll          bool
 	Navigation       bool

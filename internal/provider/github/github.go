@@ -110,6 +110,14 @@ func (p *GitHubProvider) DeleteAnonymousComment(owner, repo string, number int, 
 	return github.DeleteAnonymousComment(owner, repo, commentURL, expectedHash)
 }
 
+func (p *GitHubProvider) EditAnonymousIssue(owner, repo string, number int, title, body, tokenOverride string) error {
+	return github.EditAnonymousIssueWithToken(owner, repo, number, title, body, tokenOverride)
+}
+
+func (p *GitHubProvider) EditAnonymousComment(owner, repo string, number int, commentID int64, expectedHash, body, tokenOverride string) error {
+	return github.EditAnonymousCommentWithToken(owner, repo, commentID, expectedHash, body, tokenOverride)
+}
+
 func (p *GitHubProvider) GetMRStatus(owner, repo string, number int) (*provider.MRStatus, error) {
 	state, title, comments, updatedAt, err := github.FetchPRInfo(owner, repo, number)
 	if err != nil {

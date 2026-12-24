@@ -257,6 +257,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 	r.StaticFile("/llms.txt", "./web/llms.txt")
 	r.GET("/repo.html", func(c *gin.Context) { serveDocumentWithGate(c, "./web/repo.html") })
 	r.StaticFile("/repos.html", "./web/repos.html")
+	r.StaticFile("/js/gitgost-identity.js", "./web/js/gitgost-identity.js")
 	r.GET("/profile.html", func(c *gin.Context) { serveDocumentWithGate(c, "./web/profile.html") })
 	r.StaticFile("/sw.js", "./web/sw.js")
 	r.StaticFile("/colors.json", "./web/colors.json")

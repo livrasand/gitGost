@@ -126,3 +126,30 @@ export const repoApi = {
   update: (apiBase, credential, id, patch) => request(apiBase, credential, "PATCH", `/v1/repos/${encodeURIComponent(id)}`, patch),
   remove: (apiBase, credential, id, confirm) => request(apiBase, credential, "DELETE", `/v1/repos/${encodeURIComponent(id)}`, { confirm }),
 };
+
+// repoAdminApi manages issues and pull requests of the caller's repository.
+// Every call needs the repository id returned by repoApi.list.
+const adminPath = (id) => `/v1/repos/${encodeURIComponent(id)}`;
+
+export const repoAdminApi = {
+  listIssues: (apiBase, cred, id, state) =>
+    request(apiBase, cred, "GET", `${adminPath(id)}/issues?state=${encodeURIComponent(state)}`).then((d) => d.issues),
+  getIssue: (apiBase, cred, id, n) => request(apiBase, cred, "GET", `${adminPath(id)}/issues/${n}`).then((d) => d.issue),
+  listIssueComments: (apiBase, cred, id, n) =>
+    request(apiBase, cred, "GET", `${adminPath(id)}/issues/${n}/comments`).then((d) => d.comments),
+  commentIssue: (apiBase, cred, id, n, body) =>
+    request(apiBase, cred, "POST", `${adminPath(id)}/issues/${n}/comments`, { body }),
+  setIssueState: (apiBase, cred, id, n, state) =>
+    request(apiBase, cred, "PATCH", `${adminPath(id)}/issues/${n}`, { state }),
+
+  listPulls: (apiBase, cred, id, state) =>
+    request(apiBase, cred, "GET", `${adminPath(id)}/pulls?state=${encodeURIComponent(state)}`).then((d) => d.pulls),
+  getPull: (apiBase, cred, id, n) => request(apiBase, cred, "GET", `${adminPath(id)}/pulls/${n}`).then((d) => d.pull),
+  listPullComments: (apiBase, cred, id, n) =>
+    request(apiBase, cred, "GET", `${adminPath(id)}/pulls/${n}/comments`).then((d) => d.comments),
+  commentPull: (apiBase, cred, id, n, body) =>
+    request(apiBase, cred, "POST", `${adminPath(id)}/issues/${n}/comments`, { body }),
+  mergePull: (apiBase, cred, id, n) => request(apiBase, cred, "POST", `${adminPath(id)}/pulls/${n}/merge`),
+  setPullState: (apiBase, cred, id, n, state) =>
+    request(apiBase, cred, "PATCH", `${adminPath(id)}/pulls/${n}`, { state }),
+};

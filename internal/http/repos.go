@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	maxActiveReposPerIdentity = 5
+	maxActiveReposPerIdentity = 1
 	repoCreatesPerHour        = 5
 )
 

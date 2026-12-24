@@ -265,7 +265,7 @@ Repositories are held by service accounts operated by the gitGost operator, whic
 
 ### 11.6 Limits
 
-Each credential may have up to 5 active repositories and may create up to 5 repositories per hour. These limits may change.
+Each credential may have up to 1 active repository and may create up to 5 repositories per hour. These limits may change.
 
 ### 11.7 Removal and reporting
 

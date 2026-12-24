@@ -193,3 +193,25 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION increment_pageviews(text, text) TO anon, authenticated, service_role;
+
+-- Public repositories created through gitGost. The owner is the identity token
+-- hash; the forge owner is the service account holding the repository. RLS is
+-- enabled with no policies, so only the server's service key can access rows.
+CREATE TABLE IF NOT EXISTS anonymous_repos (
+    id TEXT PRIMARY KEY,
+    owner_token_hash TEXT NOT NULL,
+    forge TEXT NOT NULL CHECK (forge IN ('github', 'codeberg')),
+    forge_owner TEXT NOT NULL,
+    forge_repo TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    license TEXT NOT NULL,
+    visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility = 'public'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ,
+    UNIQUE (forge, forge_owner, forge_repo)
+);
+
+CREATE INDEX IF NOT EXISTS idx_anonymous_repos_owner ON anonymous_repos(owner_token_hash) WHERE deleted_at IS NULL;
+
+ALTER TABLE anonymous_repos ENABLE ROW LEVEL SECURITY;

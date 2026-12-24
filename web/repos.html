@@ -4,42 +4,112 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anonymous repositories · gitGost</title>
+<link rel="shortcut icon" href="/assets/logos/gitgost-logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/winui-scrollbar.css">
+<script>
+  // Apply the saved theme before first paint, the same key the rest of the site uses.
+  (function () {
+    var t = localStorage.getItem("theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
 <style>
-  :root { color-scheme: light dark; --fg:#1b1f24; --muted:#6a737d; --line:#d0d7de; --bg:#fff; --card:#f6f8fa; --accent:#0969da; --danger:#cf222e; --ok:#1a7f37; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --bg:#0d1117; --card:#161b22; --accent:#4493f5; --danger:#ff7b72; --ok:#3fb950; } }
+  :root {
+    --zen-paper: #f2f0e3; --zen-dark: #2e2e2e;
+    --bg: var(--zen-paper); --fg: var(--zen-dark);
+    --fg-muted: color-mix(in srgb, var(--zen-dark) 60%, transparent);
+    --bg-secondary: color-mix(in srgb, var(--zen-dark) 6%, var(--zen-paper));
+    --bg-hover: color-mix(in srgb, var(--zen-dark) 12%, var(--zen-paper));
+    --accent: #f76f53;
+    --border: color-mix(in srgb, var(--zen-dark) 12%, var(--zen-paper));
+    --card: color-mix(in srgb, var(--zen-dark) 6%, var(--zen-paper));
+    --code-bg: color-mix(in srgb, var(--zen-dark) 6%, var(--zen-paper));
+    --danger: #b3261e; --ok: #2d6a2d;
+  }
+  :root[data-theme="dark"] {
+    --zen-paper: #1f1f1f; --zen-dark: #d1cfc0;
+    --bg-secondary: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+    --bg-hover: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+    --border: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+    --card: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+    --code-bg: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+    --danger: #ff8a80; --ok: #8fd18f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --zen-paper: #1f1f1f; --zen-dark: #d1cfc0;
+      --bg-secondary: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+      --bg-hover: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+      --border: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+      --card: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+      --code-bg: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+      --danger: #ff8a80; --ok: #8fd18f;
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 24px; margin: 0 0 4px; }
-  h2 { font-size: 18px; margin: 0 0 12px; }
-  .muted { color: var(--muted); }
-  section { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 16px; margin: 16px 0; }
-  label { display: block; font-weight: 600; margin: 12px 0 4px; }
-  input, select, textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
-  textarea { min-height: 96px; resize: vertical; }
-  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; margin: 4px 4px 4px 0; }
+  body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica Neue, Arial, sans-serif; background: var(--bg); color: var(--fg); font-size: 14px; line-height: 1.5; display: flex; min-height: 100vh; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+  .sidebar { width: 220px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 20px 16px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; }
+  .logo { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 18px; margin-bottom: 18px; }
+  .logo-img { width: 26px; height: 26px; }
+  .sidebar a.nav { color: var(--fg-muted); text-decoration: none; padding: 6px 8px; }
+  .sidebar a.nav:hover, .sidebar a.nav[aria-current="page"] { color: var(--fg); background: var(--bg-hover); }
+  .theme-toggle { margin-top: auto; background: none; border: 1px solid var(--border); color: var(--fg); padding: 6px 8px; cursor: pointer; font: inherit; text-align: left; }
+
+  main { flex: 1; min-width: 0; max-width: 820px; padding: 28px 32px 64px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--fg-muted); }
+  section { border: 1px solid var(--border); background: var(--card); padding: 16px; margin: 16px 0; }
+  section > h2 + p.muted { margin-top: -4px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 13px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 0; background: var(--bg); color: var(--fg); }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  button { font: inherit; padding: 7px 14px; border: 1px solid var(--fg); border-radius: 0; background: var(--bg); color: var(--fg); cursor: pointer; margin: 4px 6px 4px 0; }
+  button:hover { background: var(--bg-hover); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(.95); background: var(--accent); }
   button.danger { color: var(--danger); border-color: var(--danger); }
   button:disabled { opacity: .5; cursor: default; }
-  code, .cred { font-family: ui-monospace, monospace; word-break: break-all; }
-  .cred { background: var(--bg); border: 1px dashed var(--line); padding: 10px; border-radius: 6px; }
-  .error { color: var(--danger); margin: 8px 0; }
-  .ok { color: var(--ok); margin: 8px 0; }
-  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-  ul.items { list-style: none; padding: 0; margin: 12px 0 0; }
-  ul.items li { border-top: 1px solid var(--line); padding: 10px 0; cursor: pointer; }
-  ul.items li:hover { color: var(--accent); }
-  .state { font-size: 12px; text-transform: uppercase; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
-  pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font: 13px/1.5 ui-monospace, monospace; }
-  .comment { border-top: 1px solid var(--line); padding: 8px 0; }
+  a { color: var(--accent); }
+  .cred { font-family: ui-monospace, monospace; word-break: break-all; background: var(--bg); border: 1px dashed var(--border); padding: 10px; }
+  .error { color: var(--danger); margin: 10px 0; }
+  .ok { color: var(--ok); }
+  .tabs { margin: 8px 0 12px; }
+  .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .tabs select { width: auto; }
+  ul.items { list-style: none; padding: 0; margin: 8px 0 0; border-top: 1px solid var(--border); }
+  ul.items li { border-bottom: 1px solid var(--border); padding: 10px 2px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  ul.items li:hover { background: var(--bg-hover); }
+  .state { font: 11px ui-monospace, monospace; text-transform: uppercase; border: 1px solid var(--border); padding: 1px 7px; white-space: nowrap; align-self: center; }
+  pre { white-space: pre-wrap; word-break: break-word; background: var(--code-bg); border: 1px solid var(--border); padding: 10px; font-size: 13px; }
+  .comment { border-top: 1px solid var(--border); padding: 8px 0; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  details { margin: 16px 0; }
+  details > summary { cursor: pointer; font-weight: 600; }
   [hidden] { display: none !important; }
+  @media (max-width: 720px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+    .logo { margin: 0 auto 0 0; }
+    .theme-toggle { margin: 0; }
+    main { padding: 20px 16px 48px; }
+  }
 </style>
 </head>
 <body>
+<aside class="sidebar">
+  <a href="/" class="logo"><img src="/assets/logos/gitgost-logo.svg" alt="" class="logo-img">gitGost</a>
+  <a href="/" class="nav">Home</a>
+  <a href="/repos.html" class="nav" aria-current="page">Repositories</a>
+  <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">Theme</button>
+</aside>
 <main>
   <h1>Anonymous repositories</h1>
-  <p class="muted">Create one public repository. Your credential is the only way to manage it: nothing is stored in plain text, and if you lose the credential the repository cannot be managed. There is no recovery.</p>
+  <p class="muted">Create one public repository. Your credential is the only way to manage it. If you lose the credential, the repository cannot be managed: there is no recovery.</p>
 
   <section id="identity" hidden></section>
   <section id="repo-create" hidden></section>
@@ -354,6 +424,16 @@ async function renderAll() {
     else await renderCreate();
   });
 }
+
+const themeBtn = document.getElementById("theme-toggle");
+themeBtn.addEventListener("click", () => {
+  const html = document.documentElement;
+  const dark = html.getAttribute("data-theme") === "dark" ||
+    (!html.hasAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const next = dark ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  localStorage.setItem("theme", next);
+});
 
 renderAll();
 </script>

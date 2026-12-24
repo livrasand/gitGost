@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anonymous repositories · gitGost</title>
+<link rel="shortcut icon" href="/assets/logos/gitgost-logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/winui-scrollbar.css">
+<script>
+  // Apply the saved theme before first paint, the same key the rest of the site uses.
+  (function () {
+    var t = localStorage.getItem("theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<style>
+  :root {
+    --zen-paper: #f2f0e3; --zen-dark: #2e2e2e;
+    --bg: var(--zen-paper); --fg: var(--zen-dark);
+    --fg-muted: color-mix(in srgb, var(--zen-dark) 60%, transparent);
+    --bg-secondary: color-mix(in srgb, var(--zen-dark) 6%, var(--zen-paper));
+    --bg-hover: color-mix(in srgb, var(--zen-dark) 12%, var(--zen-paper));
+    --accent: #f76f53;
+    --border: color-mix(in srgb, var(--zen-dark) 12%, var(--zen-paper));
+    --card: color-mix(in srgb, var(--zen-dark) 6%, var(--zen-paper));
+    --code-bg: color-mix(in srgb, var(--zen-dark) 6%, var(--zen-paper));
+    --danger: #b3261e; --ok: #2d6a2d;
+  }
+  :root[data-theme="dark"] {
+    --zen-paper: #1f1f1f; --zen-dark: #d1cfc0;
+    --bg-secondary: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+    --bg-hover: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+    --border: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+    --card: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+    --code-bg: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+    --danger: #ff8a80; --ok: #8fd18f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --zen-paper: #1f1f1f; --zen-dark: #d1cfc0;
+      --bg-secondary: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+      --bg-hover: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+      --border: color-mix(in srgb, var(--zen-dark) 14%, var(--zen-paper));
+      --card: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+      --code-bg: color-mix(in srgb, var(--zen-dark) 8%, var(--zen-paper));
+      --danger: #ff8a80; --ok: #8fd18f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica Neue, Arial, sans-serif; background: var(--bg); color: var(--fg); font-size: 14px; line-height: 1.5; display: flex; min-height: 100vh; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+  .sidebar { width: 220px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 20px 16px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; }
+  .logo { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 18px; margin-bottom: 18px; }
+  .logo-img { width: 26px; height: 26px; }
+  .sidebar a.nav { color: var(--fg-muted); text-decoration: none; padding: 6px 8px; }
+  .sidebar a.nav:hover, .sidebar a.nav[aria-current="page"] { color: var(--fg); background: var(--bg-hover); }
+  .theme-toggle { margin-top: auto; background: none; border: 1px solid var(--border); color: var(--fg); padding: 6px 8px; cursor: pointer; font: inherit; text-align: left; }
+
+  main { flex: 1; min-width: 0; max-width: 820px; padding: 28px 32px 64px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--fg-muted); }
+  section { border: 1px solid var(--border); background: var(--card); padding: 16px; margin: 16px 0; }
+  section > h2 + p.muted { margin-top: -4px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 13px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 0; background: var(--bg); color: var(--fg); }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  button { font: inherit; padding: 7px 14px; border: 1px solid var(--fg); border-radius: 0; background: var(--bg); color: var(--fg); cursor: pointer; margin: 4px 6px 4px 0; }
+  button:hover { background: var(--bg-hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(.95); background: var(--accent); }
+  button.danger { color: var(--danger); border-color: var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  a { color: var(--accent); }
+  .cred { font-family: ui-monospace, monospace; word-break: break-all; background: var(--bg); border: 1px dashed var(--border); padding: 10px; }
+  .error { color: var(--danger); margin: 10px 0; }
+  .ok { color: var(--ok); }
+  .tabs { margin: 8px 0 12px; }
+  .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .tabs select { width: auto; }
+  ul.items { list-style: none; padding: 0; margin: 8px 0 0; border-top: 1px solid var(--border); }
+  ul.items li { border-bottom: 1px solid var(--border); padding: 10px 2px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  ul.items li:hover { background: var(--bg-hover); }
+  .state { font: 11px ui-monospace, monospace; text-transform: uppercase; border: 1px solid var(--border); padding: 1px 7px; white-space: nowrap; align-self: center; }
+  pre { white-space: pre-wrap; word-break: break-word; background: var(--code-bg); border: 1px solid var(--border); padding: 10px; font-size: 13px; }
+  .comment { border-top: 1px solid var(--border); padding: 8px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  details { margin: 16px 0; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-width: 720px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+    .logo { margin: 0 auto 0 0; }
+    .theme-toggle { margin: 0; }
+    main { padding: 20px 16px 48px; }
+  }
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <a href="/" class="logo"><img src="/assets/logos/gitgost-logo.svg" alt="" class="logo-img">gitGost</a>
+  <a href="/" class="nav">Home</a>
+  <a href="/repos.html" class="nav" aria-current="page">Repositories</a>
+  <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">Theme</button>
+</aside>
+<main>
+  <h1>Anonymous repositories</h1>
+  <p class="muted">Create one public repository. Your credential is the only way to manage it. If you lose the credential, the repository cannot be managed: there is no recovery.</p>
+
+  <section id="identity" hidden></section>
+  <section id="repo-create" hidden></section>
+  <section id="repo-manage" hidden></section>
+  <p id="status" class="error" role="alert"></p>
+</main>
+
+<script type="module">
+import {
+  createCredential, downloadCredential, parseCredential, importCredentialFile,
+  saveCredentialLocal, loadCredentialLocal, clearCredentialLocal,
+  repoApi, repoAdminApi, sha256Hex,
+} from "./js/gitgost-identity.js";
+
+const API = window.location.origin;
+const $ = (id) => document.getElementById(id);
+const statusEl = $("status");
+let credential = loadCredentialLocal();   // remembered in this browser, if the user chose to
+let sessionCredential = null;             // kept for this page only
+let policy = null;                        // forges, licenses, limits from the server
+let repo = null;                          // the caller's single repository
+
+const cred = () => sessionCredential || credential;
+
+// el builds an element with text content only: user-supplied text is never parsed as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") node.className = v;
+    else if (k === "on") for (const [ev, fn] of Object.entries(v)) node.addEventListener(ev, fn);
+    else if (v !== undefined && v !== null) node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+function showError(err) {
+  statusEl.textContent = err && err.message ? err.message : String(err);
+}
+function clearError() { statusEl.textContent = ""; }
+
+async function run(fn) {
+  clearError();
+  try { await fn(); } catch (err) { showError(err); }
+}
+
+async function fingerprint(c) {
+  return (await sha256Hex(c)).slice(0, 12);
+}
+
+// ---- identity ---------------------------------------------------------------
+
+async function renderIdentity() {
+  const box = $("identity");
+  box.hidden = false;
+  box.replaceChildren();
+  if (!cred()) {
+    const fileInput = el("input", { type: "file", accept: ".txt,text/plain" });
+    const pasted = el("textarea", { placeholder: "credential: … or the 64-character hex string" });
+    box.append(
+      el("h2", {}, "1. Identity"),
+      el("p", { class: "muted" }, "Create a new credential, or use one you saved before."),
+      el("button", { class: "primary", on: { click: () => run(createNewIdentity) } }, "Create identity"),
+      el("label", {}, "Import credential file"), fileInput,
+      el("label", {}, "…or paste it"), pasted,
+      el("button", { on: { click: () => run(async () => {
+        const file = fileInput.files[0];
+        const value = file ? await importCredentialFile(file) : parseCredential(pasted.value);
+        if (!value) throw new Error("No valid credential found.");
+        sessionCredential = value;
+        await afterIdentityChange();
+      }) } }, "Use credential"),
+    );
+    return;
+  }
+  const fp = await fingerprint(cred());
+  box.append(
+    el("h2", {}, "1. Identity"),
+    el("p", {}, "Signed in. Credential fingerprint: ", el("code", {}, fp)),
+    el("button", { on: { click: () => run(async () => downloadCredential(cred())) } }, "Download credential (.txt)"),
+    el("button", { on: { click: () => run(async () => {
+      clearCredentialLocal();
+      credential = null;
+      sessionCredential = null;
+      repo = null;
+      await renderAll();
+    }) } }, "Sign out on this device"),
+  );
+}
+
+async function createNewIdentity() {
+  const value = await createCredential(API);
+  sessionCredential = value;
+  const remember = el("input", { type: "checkbox", id: "remember" });
+  $("identity").replaceChildren(
+    el("h2", {}, "1. Identity created"),
+    el("p", { class: "error" }, "Save this credential now. It is shown once. Anyone who has it can manage your repository."),
+    el("div", { class: "cred" }, value),
+    el("p", {}, el("button", { class: "primary", on: { click: () => run(async () => downloadCredential(value)) } }, "Download credential (.txt)")),
+    el("label", { class: "row" }, remember, "Remember it in this browser (localStorage)"),
+    el("p", {}, el("button", { class: "primary", on: { click: () => run(async () => {
+      if (remember.checked) { saveCredentialLocal(value); credential = value; }
+      await afterIdentityChange();
+    }) } }, "I have saved it, continue")),
+  );
+}
+
+async function afterIdentityChange() {
+  await renderAll();
+}
+
+// ---- repository -------------------------------------------------------------
+
+async function loadPolicy() {
+  if (!policy) {
+    const res = await fetch(`${API}/v1/forges`);
+    policy = await res.json();
+  }
+  return policy;
+}
+
+async function renderCreate() {
+  const box = $("repo-create");
+  box.hidden = false;
+  box.replaceChildren();
+  const p = await loadPolicy();
+  if (!p.forges || p.forges.length === 0) {
+    box.append(el("h2", {}, "2. Create repository"), el("p", { class: "muted" }, "No forge is available for public repositories right now."));
+    return;
+  }
+  const forge = el("select", {}, p.forges.map((f) => el("option", { value: f }, f)));
+  const name = el("input", { id: "name", maxlength: "100", pattern: "[A-Za-z0-9._\\-]{1,100}", required: "", placeholder: "my-project" });
+  const desc = el("input", { id: "description", maxlength: String(p.max_description_chars) });
+  const license = el("select", {}, p.licenses.map((l) => el("option", { value: l }, l)));
+  box.append(
+    el("h2", {}, "2. Create repository"),
+    el("p", { class: "muted" }, `Public only. Limit: ${p.max_active_repos} active repository per identity.`),
+    el("label", {}, "Forge"), forge,
+    el("label", {}, "Name (letters, digits, . _ -)"), name,
+    el("label", {}, `Description (max ${p.max_description_chars})`), desc,
+    el("label", {}, "License"), license,
+    el("p", {}, el("button", { class: "primary", on: { click: () => run(async () => {
+      if (!name.value) throw new Error("Name is required.");
+      const created = await repoApi.create(API, cred(), {
+        forge: forge.value, name: name.value, description: desc.value, license: license.value,
+      });
+      repo = created;
+      await renderAll();
+    }) } }, "Create repository")),
+  );
+}
+
+async function renderManage() {
+  const box = $("repo-manage");
+  box.hidden = false;
+  box.replaceChildren(
+    el("h2", {}, repo.repo),
+    el("p", {}, el("a", { href: repo.url, target: "_blank", rel: "noopener" }, repo.url)),
+    el("p", { class: "muted" }, repo.description || "No description", " · license ", el("code", {}, repo.license), " · ", repo.visibility),
+    settingsForm(),
+    el("h2", { style: "margin-top:24px" }, "Issues and pull requests"),
+    tabsArea(),
+    dangerZone(),
+  );
+}
+
+function settingsForm() {
+  const name = el("input", { value: repo.repo, maxlength: "100" });
+  const desc = el("input", { value: repo.description || "", maxlength: String(policy.max_description_chars) });
+  const details = el("details", {},
+    el("summary", {}, "Edit settings"),
+    el("label", {}, "Name"), name,
+    el("label", {}, "Description"), desc,
+    el("p", {}, el("button", { class: "primary", on: { click: () => run(async () => {
+      repo = await repoApi.update(API, cred(), repo.id, { name: name.value, description: desc.value });
+      await renderAll();
+    }) } }, "Save settings")),
+  );
+  return details;
+}
+
+function dangerZone() {
+  const confirmInput = el("input", { placeholder: `type ${repo.repo} to confirm` });
+  return el("details", { style: "margin-top:24px" },
+    el("summary", {}, "Delete repository"),
+    el("p", { class: "muted" }, "Deletes the repository on the forge and removes it from gitGost. This cannot be undone."),
+    confirmInput,
+    el("p", {}, el("button", { class: "danger", on: { click: () => run(async () => {
+      await repoApi.remove(API, cred(), repo.id, confirmInput.value);
+      repo = null;
+      await renderAll();
+    }) } }, "Delete repository")),
+  );
+}
+
+// tabsArea shows issues or pull requests with a state filter, and a detail view.
+function tabsArea() {
+  const area = el("div", {});
+  let kind = "issues";
+  let state = "open";
+  const list = el("div", {});
+  const detail = el("div", {});
+
+  const tabIssues = el("button", { "aria-pressed": "true" }, "Issues");
+  const tabPulls = el("button", { "aria-pressed": "false" }, "Pull requests");
+  const stateSel = el("select", { style: "width:auto" },
+    ["open", "closed", "all"].map((s) => el("option", { value: s }, s)));
+  stateSel.value = state;
+
+  const setTab = (k) => { kind = k; tabIssues.setAttribute("aria-pressed", String(k === "issues")); tabPulls.setAttribute("aria-pressed", String(k === "pulls")); detail.replaceChildren(); loadList(); };
+  tabIssues.addEventListener("click", () => setTab("issues"));
+  tabPulls.addEventListener("click", () => setTab("pulls"));
+  stateSel.addEventListener("change", () => { state = stateSel.value; detail.replaceChildren(); loadList(); });
+
+  async function loadList() {
+    await run(async () => {
+      const id = repo.id;
+      const items = kind === "issues"
+        ? await repoAdminApi.listIssues(API, cred(), id, state)
+        : await repoAdminApi.listPulls(API, cred(), id, state);
+      list.replaceChildren(items.length === 0
+        ? el("p", { class: "muted" }, "Nothing here.")
+        : el("ul", { class: "items" }, items.map((it) => el("li", { on: { click: () => openItem(it.number) } },
+            `#${it.number} ${it.title}`, el("span", { class: "state" }, it.merged ? "merged" : it.state)))));
+    });
+  }
+
+  async function openItem(n) {
+    await run(async () => {
+      const id = repo.id;
+      const isPull = kind === "pulls";
+      const item = isPull
+        ? await repoAdminApi.getPull(API, cred(), id, n)
+        : await repoAdminApi.getIssue(API, cred(), id, n);
+      const comments = isPull
+        ? await repoAdminApi.listPullComments(API, cred(), id, n)
+        : await repoAdminApi.listIssueComments(API, cred(), id, n);
+
+      const actions = [];
+      if (isPull && item.state === "open") {
+        actions.push(el("button", { class: "primary", on: { click: () => run(async () => {
+          if (!confirm("Merge this pull request?")) return;
+          await repoAdminApi.mergePull(API, cred(), id, n);
+          await openItem(n); await loadList();
+        }) } }, "Accept (merge)"));
+        actions.push(el("button", { class: "danger", on: { click: () => run(async () => {
+          if (!confirm("Reject (close without merging) this pull request?")) return;
+          await repoAdminApi.setPullState(API, cred(), id, n, "closed");
+          await openItem(n); await loadList();
+        }) } }, "Reject (close)"));
+      } else if (isPull && item.state === "closed" && !item.merged) {
+        actions.push(el("button", { on: { click: () => run(async () => {
+          await repoAdminApi.setPullState(API, cred(), id, n, "open");
+          await openItem(n); await loadList();
+        }) } }, "Reopen"));
+      } else if (!isPull) {
+        const closed = item.state === "closed";
+        actions.push(el("button", { on: { click: () => run(async () => {
+          await repoAdminApi.setIssueState(API, cred(), id, n, closed ? "open" : "closed");
+          await openItem(n); await loadList();
+        }) } }, closed ? "Reopen" : "Close"));
+      }
+
+      const reply = el("textarea", { placeholder: "Write a comment" });
+      detail.replaceChildren(
+        el("h2", {}, `#${item.number} ${item.title}`),
+        el("p", {}, el("span", { class: "state" }, item.merged ? "merged" : item.state),
+          isPull ? el("span", { class: "muted" }, ` ${item.head} → ${item.base}`) : null),
+        el("p", {}, el("a", { href: item.url, target: "_blank", rel: "noopener" }, "View on forge")),
+        el("pre", {}, item.body || "(no description)"),
+        el("div", { class: "row" }, actions),
+        el("h2", { style: "margin-top:16px" }, "Comments"),
+        comments.length === 0 ? el("p", { class: "muted" }, "No comments.")
+          : comments.map((c) => el("div", { class: "comment" }, el("small", { class: "muted" }, c.created_at), el("pre", {}, c.body))),
+        reply,
+        el("p", {}, el("button", { class: "primary", on: { click: () => run(async () => {
+          const body = reply.value.trim();
+          if (!body) throw new Error("Comment is empty.");
+          if (isPull) await repoAdminApi.commentPull(API, cred(), id, n, body);
+          else await repoAdminApi.commentIssue(API, cred(), id, n, body);
+          await openItem(n);
+        }) } }, "Comment")),
+      );
+    });
+  }
+
+  area.append(
+    el("div", { class: "row tabs" }, tabIssues, tabPulls, stateSel),
+    list,
+    detail,
+  );
+  loadList();
+  return area;
+}
+
+async function renderAll() {
+  clearError();
+  $("repo-create").hidden = true;
+  $("repo-manage").hidden = true;
+  await renderIdentity();
+  if (!cred()) return;
+  await run(async () => {
+    await loadPolicy();
+    if (!repo) {
+      const repos = await repoApi.list(API, cred());
+      repo = repos[0] || null;
+    }
+    if (repo) await renderManage();
+    else await renderCreate();
+  });
+}
+
+const themeBtn = document.getElementById("theme-toggle");
+themeBtn.addEventListener("click", () => {
+  const html = document.documentElement;
+  const dark = html.getAttribute("data-theme") === "dark" ||
+    (!html.hasAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const next = dark ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  localStorage.setItem("theme", next);
+});
+
+renderAll();
+</script>
+</body>
+</html>

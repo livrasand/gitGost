@@ -5663,7 +5663,7 @@
             if (btn) btn.disabled = true;
             if (statusEl) statusEl.textContent = 'Sending...';
             try {
-                const payload = { title, body, labels };
+                const payload = { title, body, labels, identity_token: getIdentityToken() || undefined };
                 if (assignee) payload.assignee = assignee;
                 if (milestone) payload.milestone = milestone;
                 const res = await fetch(`/v1/${rv.provider}/${encodeURIComponent(rv.owner)}/${encodeURIComponent(rv.repo)}/issues/anonymous`, {
@@ -5675,6 +5675,7 @@
                 const data = await res.json();
                 if (statusEl) statusEl.textContent = 'Created';
                 closeBugModal();
+                storeIdentityToken(data.identity_token);
                 if (data.user_token) storeCommentToken(data.user_token);
                 if (data.issue_url) {
                     const parts = [`Issue: ${data.issue_url}`];
@@ -6056,7 +6057,7 @@
             if (btn) btn.disabled = true;
             if (statusEl) statusEl.textContent = 'sending...';
             const savedToken = getStoredCommentToken();
-            const payload = { body };
+            const payload = { body, identity_token: getIdentityToken() || undefined };
             const manualToken = tokenEl?.value.trim();
             const useToken = manualToken || savedToken;
             if (useToken) payload.user_token = useToken;
@@ -6092,6 +6093,7 @@
                     li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 
+                storeIdentityToken(data.identity_token);
                 if (data.user_token) storeCommentToken(data.user_token);
                 if (data.hash && !getStoredCommentToken()) {
                     showHashSaveModal(data.hash, data.user_token);
@@ -7966,6 +7968,20 @@ async function loadWiki(page) {
             }
         }
 
+        // Anonymous identity: the same credential as the repository page, shared
+        // through one localStorage key. The server returns identity_token when it
+        // creates one; storing it keeps the same identity on later comments.
+        const IDENTITY_STORAGE_KEY = 'gitgost.credential';
+        function getIdentityToken() {
+            try {
+                const v = localStorage.getItem(IDENTITY_STORAGE_KEY);
+                return v && /^[0-9a-f]{64}$/i.test(v) ? v.toLowerCase() : null;
+            } catch (e) { return null; }
+        }
+        function storeIdentityToken(token) {
+            if (!token || !/^[0-9a-f]{64}$/i.test(token)) return;
+            try { localStorage.setItem(IDENTITY_STORAGE_KEY, token.toLowerCase()); } catch (e) {}
+        }
         function getStoredCommentToken() {
             try {
                 return sessionStorage.getItem('comment_token')
@@ -8123,7 +8139,7 @@ async function loadWiki(page) {
             if (btn) btn.disabled = true;
             if (statusEl) statusEl.textContent = 'sending...';
             const savedToken = getStoredCommentToken();
-            const payload = { body };
+            const payload = { body, identity_token: getIdentityToken() || undefined };
             const manualToken = tokenEl?.value.trim();
             const useToken = manualToken || savedToken;
             if (useToken) payload.user_token = useToken;
@@ -8156,6 +8172,7 @@ async function loadWiki(page) {
                     li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 
+                storeIdentityToken(data.identity_token);
                 if (data.user_token) storeCommentToken(data.user_token);
                 if (data.hash && !getStoredCommentToken()) {
                     showHashSaveModal(data.hash, data.user_token);

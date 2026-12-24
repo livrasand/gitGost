@@ -58,6 +58,10 @@ type Forge interface {
 	Create(ctx context.Context, s Spec) (owner, repo string, err error)
 	Update(ctx context.Context, owner, repo string, p Patch) (newRepo string, err error)
 	Delete(ctx context.Context, owner, repo string) error
+	// GitURL returns the HTTPS clone URL of a repository held by this forge.
+	GitURL(owner, repo string) string
+	// Token returns the service-account token used for git operations.
+	Token() string
 }
 
 // ValidateName checks a repository name against the portable subset of forge rules.
@@ -95,6 +99,7 @@ func ValidateSpec(s Spec) error {
 type restForge struct {
 	name         string
 	baseURL      string
+	webBase      string
 	token        string
 	authPrefix   string
 	licenseField string
@@ -107,6 +112,7 @@ func NewGitHub(token string) Forge {
 	return &restForge{
 		name:         "github",
 		baseURL:      "https://api.github.com",
+		webBase:      "https://github.com",
 		token:        strings.TrimSpace(token),
 		authPrefix:   "Bearer ",
 		licenseField: "license_template",
@@ -120,6 +126,7 @@ func NewCodeberg(token string) Forge {
 	return &restForge{
 		name:         "codeberg",
 		baseURL:      "https://codeberg.org/api/v1",
+		webBase:      "https://codeberg.org",
 		token:        strings.TrimSpace(token),
 		authPrefix:   "token ",
 		licenseField: "license",
@@ -129,6 +136,14 @@ func NewCodeberg(token string) Forge {
 }
 
 func (f *restForge) Name() string { return f.name }
+
+// GitURL returns the HTTPS clone URL of owner/repo on this forge.
+func (f *restForge) GitURL(owner, repo string) string {
+	return fmt.Sprintf("%s/%s/%s.git", f.webBase, owner, repo)
+}
+
+// Token returns the service-account token for git operations.
+func (f *restForge) Token() string { return f.token }
 
 func (f *restForge) repoURL(owner, repo string) string {
 	return f.baseURL + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)

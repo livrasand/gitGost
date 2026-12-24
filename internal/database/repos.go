@@ -98,3 +98,35 @@ func (c *SupabaseClient) patchAnonymousRepo(ctx context.Context, id, ownerTokenH
 	}
 	return nil
 }
+
+// RepoCommitMap records, for a repository, which original commit SHA (as
+// submitted by a client) was published as which anonymized SHA. It lets later
+// pushes be rewritten onto the already-published history.
+func (c *SupabaseClient) ListRepoCommitMap(ctx context.Context, repoID string) (map[string]string, error) {
+	path := fmt.Sprintf("/rest/v1/anonymous_repo_commits?select=original_sha,anonymized_sha&repo_id=eq.%s&limit=100000",
+		url.QueryEscape(repoID))
+	var rows []struct {
+		Original   string `json:"original_sha"`
+		Anonymized string `json:"anonymized_sha"`
+	}
+	if err := c.getJSON(ctx, path, &rows); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.Original] = r.Anonymized
+	}
+	return out, nil
+}
+
+// InsertRepoCommitMap stores original->anonymized commit pairs for a repository.
+func (c *SupabaseClient) InsertRepoCommitMap(ctx context.Context, repoID string, pairs map[string]string) error {
+	if len(pairs) == 0 {
+		return nil
+	}
+	rows := make([]map[string]string, 0, len(pairs))
+	for orig, anon := range pairs {
+		rows = append(rows, map[string]string{"repo_id": repoID, "original_sha": orig, "anonymized_sha": anon})
+	}
+	return c.postJSON(ctx, "/rest/v1/anonymous_repo_commits", rows, "return=minimal,resolution=ignore-duplicates")
+}

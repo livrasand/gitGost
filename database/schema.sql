@@ -215,3 +215,16 @@ CREATE TABLE IF NOT EXISTS anonymous_repos (
 CREATE INDEX IF NOT EXISTS idx_anonymous_repos_owner ON anonymous_repos(owner_token_hash) WHERE deleted_at IS NULL;
 
 ALTER TABLE anonymous_repos ENABLE ROW LEVEL SECURITY;
+
+-- Commit mapping for repositories gitGost owns: each client commit that was
+-- published is recorded with the anonymized commit that replaced it, so later
+-- pushes extend the remote history instead of rewriting it.
+CREATE TABLE IF NOT EXISTS anonymous_repo_commits (
+    repo_id TEXT NOT NULL REFERENCES anonymous_repos(id) ON DELETE CASCADE,
+    original_sha TEXT NOT NULL,
+    anonymized_sha TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (repo_id, original_sha)
+);
+
+ALTER TABLE anonymous_repo_commits ENABLE ROW LEVEL SECURITY;

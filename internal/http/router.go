@@ -368,6 +368,8 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 		repoAPI.GET("/repos/:id", GetRepoHandler)
 		repoAPI.PATCH("/repos/:id", v1WriteLimiter(), UpdateRepoHandler)
 		repoAPI.DELETE("/repos/:id", v1WriteLimiter(), DeleteRepoHandler)
+		repoAPI.GET("/repos/:id/info/refs", OwnedInfoRefsHandler)
+		repoAPI.POST("/repos/:id/git-receive-pack", v1WriteLimiter(), OwnedReceivePackHandler)
 	}
 
 	api := r.Group("/api")

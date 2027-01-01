@@ -40,6 +40,25 @@ func TestIssueBurstLimitPerIP(t *testing.T) {
 	}
 }
 
+func TestIssueRateLimitErrorIncludesRetryTime(t *testing.T) {
+	testIssueLimits(t, 100, 1, 6)
+	t0 := time.Now().UTC().Truncate(time.Second)
+	if _, ok := reserveIssueSlot("203.0.113.50", "/v1/gh/a/retry", t0); !ok {
+		t.Fatal("first issue should be allowed")
+	}
+	reason, ok := reserveIssueSlot("203.0.113.50", "/v1/gh/a/retry", t0.Add(4*time.Minute))
+	if ok {
+		t.Fatal("second issue within 10 minutes should be refused")
+	}
+	if !strings.Contains(reason, "retry in 6 minutes") {
+		t.Errorf("reason = %q, want remaining minutes", reason)
+	}
+	retryAt := t0.Add(10 * time.Minute).UTC().Format("2006-01-02 15:04")
+	if !strings.Contains(reason, "at "+retryAt+" UTC") {
+		t.Errorf("reason = %q, want retry time %s", reason, retryAt)
+	}
+}
+
 func TestIssueDailyLimitPerIP(t *testing.T) {
 	testIssueLimits(t, 100, 1, 6)
 	t0 := time.Now()

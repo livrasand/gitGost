@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -55,6 +57,53 @@ func (c *Client) authHeader(req *http.Request) {
 
 func (c *Client) repoPath(owner, repo string) string {
 	return c.apiBase + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+}
+
+func (c *Client) UploadIssueAttachment(owner, repo string, number int, filename string, data []byte) (string, error) {
+	if c.token() == "" {
+		return "", fmt.Errorf("%s not set", c.tokenEnv)
+	}
+
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	fw, err := w.CreateFormFile("attachment", filename)
+	if err != nil {
+		return "", err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+
+	apiURL := fmt.Sprintf("%s/issues/%d/assets?name=%s", c.repoPath(owner, repo), number, url.QueryEscape(filename))
+	req, err := http.NewRequest("POST", apiURL, &body)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	c.authHeader(req)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", fmt.Errorf("failed to upload attachment: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	var result struct {
+		BrowserDownloadURL string `json:"browser_download_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+	if result.BrowserDownloadURL == "" {
+		return "", fmt.Errorf("upload response missing url")
+	}
+	return result.BrowserDownloadURL, nil
 }
 
 func (c *Client) Name() string {

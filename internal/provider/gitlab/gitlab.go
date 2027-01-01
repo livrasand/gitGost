@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -43,6 +44,57 @@ func (p *GitLabProvider) Name() string {
 
 func (p *GitLabProvider) TokenEnvVar() string {
 	return "GITLAB_TOKEN"
+}
+
+func (p *GitLabProvider) UploadAttachment(owner, repo, filename string, data []byte) (string, error) {
+	t := token()
+	if t == "" {
+		return "", fmt.Errorf("GITLAB_TOKEN not set")
+	}
+
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	fw, err := w.CreateFormFile("file", filename)
+	if err != nil {
+		return "", err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+
+	apiURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/uploads", projectID(owner, repo))
+	req, err := http.NewRequest("POST", apiURL, &body)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	authHeader(req)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", fmt.Errorf("failed to upload attachment: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	var result struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+	if result.URL == "" {
+		return "", fmt.Errorf("upload response missing url")
+	}
+	if strings.HasPrefix(result.URL, "http://") || strings.HasPrefix(result.URL, "https://") {
+		return result.URL, nil
+	}
+	return "https://gitlab.com" + result.URL, nil
 }
 
 func (p *GitLabProvider) CloneURL(owner, repo string) string {

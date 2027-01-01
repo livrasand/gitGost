@@ -194,15 +194,58 @@ Form templates (`.yml`) are converted to a Markdown skeleton with one heading
 per field. Pull request templates in a directory
 (`.github/PULL_REQUEST_TEMPLATE/`) are not supported.
 
+## Attachments
+
+To attach a local image or video, upload it first and put the returned URL or
+Markdown in the `body` of an issue, comment or edit.
+
+On GitHub (`gh`) and GitLab (`gl`), upload before creating the issue or comment:
+
+```bash
+http -f POST $BASE/v1/gh/$OWNER/$REPO/attachments file=@shot.png
+# → {"url": "https://github.com/user-attachments/assets/...", "markdown": "![](...)"}
+
+http -f POST $BASE/v1/gl/$OWNER/$REPO/attachments file=@shot.png
+# → {"url": "https://gitlab.com/uploads/.../shot.png", "markdown": "![](...)"}
+```
+
+On Gitea (`gt`) and Codeberg (`cb`), the issue must already exist:
+
+```bash
+http -f POST $BASE/v1/cb/$OWNER/$REPO/issues/$NUMBER/attachments file=@shot.png
+# → {"url": "https://codeberg.org/attachments/...", "markdown": "![](...)"}
+```
+
+Use `file=@repro.mp4` for video. Allowed types: PNG, JPEG, GIF, WebP, SVG,
+MP4, MOV and WebM. Maximum size: 50 MB. Uploads are rate-limited like other
+write endpoints.
+
+The gitGost server uploads the file with its own credentials, so your IP and
+identity are not sent to the forge. The token needs write access to the
+repository (or to the issue on Gitea and Codeberg). On GitHub you can pass
+`github_token=$GITGOST_SERVICE_TOKEN` to use a dedicated service account token.
+
+Then include the returned Markdown in the body:
+
+```bash
+http POST $BASE/v1/gh/$OWNER/$REPO/issues/$NUMBER/comments/anonymous \
+  body="Screenshot: ![](https://github.com/user-attachments/assets/<uuid>)" \
+  identity_token=$IDENTITY \
+  user_token=$USER_TOKEN
+```
+
+For video, `markdown` is the bare asset URL, which the forge displays inline.
+
 ## Error responses
 
 Errors return JSON with an `error` field:
 
 | Status | Meaning |
 |---|---|
-| `400` | Missing or invalid field, or the provider rejected the request (for example, deleting a comment that doesn't carry your `user_token`) |
+| `400` | Missing or invalid field, unsupported attachment type, or the provider rejected the request (for example, deleting a comment that doesn't carry your `user_token`) |
 | `403` | You are not the author: editing an issue, closing or deleting an issue, or editing a comment that doesn't match your `user_token` |
 | `404` | Template not found |
+| `413` | Attachment too large |
 | `501` | This action is not supported on the provider |
 | `503` | The service is temporarily suspended |
 
@@ -217,6 +260,8 @@ Write endpoints are rate-limited to 10 requests per minute per IP address.
 | Close / delete issue, delete comment | yes | yes |
 | Reactions, PR comments | yes | yes |
 | Templates | yes | no |
+| Upload local images / videos | yes | yes |
 
-Codeberg, Gitea and GT paths (`/v1/cb`, `/v1/gt`) have not been checked for
-every action here. Edit requests return `501` on those providers.
+Codeberg and Gitea (`/v1/cb`, `/v1/gt`) accept attachments only on an existing
+issue via `/issues/:number/attachments`, and only when the server token has
+write access to that issue. Edit requests return `501` on those providers.

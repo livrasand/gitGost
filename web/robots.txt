@@ -2,7 +2,7 @@
 # All crawlers, bots and AI agents are denied access to this site.
 # Rationale: gitGost is a platform designed for strong anonymity.
 # Automated collection, indexing or scraping is not authorized.
-# See: https://github.com/livrasand/gitGost/blob/main/AI-POLICY.md
+# See: https://github.com/livrasand/gitGost/blob/main/docs/AI-POLICY.md
 #
 # Bot list sourced from: https://github.com/ai-robots-txt/ai.robots.txt (MIT License)
 #

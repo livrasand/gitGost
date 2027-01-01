@@ -226,7 +226,7 @@ For the security and privacy model, see:
 
 * [`Privacy Guarantees.md`](./Privacy%20Guarantees.md)
 * [`THREAT_MODEL.md`](./THREAT_MODEL.md)
-* [`SECURITY.md`](./SECURITY.md)
+* [`SECURITY.md`](../SECURITY.md)
 
 ---
 

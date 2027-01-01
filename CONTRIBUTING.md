@@ -245,7 +245,7 @@ The human contributor must remain involved in the review process and must be abl
 
 Repeated bulk or automated submissions may be closed without review and may result in restrictions on further contributions.
 
-For more detailed AI-specific rules, see [`AI-POLICY.md`](./AI-POLICY.md).
+For more detailed AI-specific rules, see [`AI-POLICY.md`](./docs/AI-POLICY.md).
 
 ---
 

@@ -46,7 +46,7 @@ These requirements apply regardless of whether you are operating independently, 
 
 > [!CAUTION]
 > gitGost anonymizes your identity from the final platform. Your IP is visible to the gitGost server, and the final platform only sees our server's IP.
-> For stronger protection, we recommend using Tor or a VPN to hide your IP from the gitGost server. Check the [README section](https://github.com/livrasand/gitGost/edit/main/README.md#threat-model) or the [Threat Model](THREAT_MODEL.md) for more details.
+> For stronger protection, we recommend using Tor or a VPN to hide your IP from the gitGost server. Check the [README section](https://github.com/livrasand/gitGost/edit/main/README.md#threat-model) or the [Threat Model](docs/THREAT_MODEL.md) for more details.
 
 ## One-liner demo
 
@@ -63,7 +63,7 @@ That’s it. No login, token, name, or email required — gitGost provides stron
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Security Responsible Disclosure](https://img.shields.io/badge/Security-Responsible%20Disclosure-yellow)](SECURITY.md)
-[![Legal Notice](https://img.shields.io/badge/Legal-Notice%20%26%20CLA-red)](LEGAL.md)
+[![Legal Notice](https://img.shields.io/badge/Legal-Notice%20%26%20CLA-red)](docs/LEGAL.md)
 [![GitHub repo size](https://img.shields.io/github/repo-size/livrasand/gitGost)](https://github.com/livrasand/gitGost)
 <a href="https://github.com/badges/shields/pulse" alt="Activity">
         <img src="https://img.shields.io/github/commit-activity/m/livrasand/gitGost" /></a>

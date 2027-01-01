@@ -25,7 +25,7 @@ These requirements apply regardless of whether you are operating independently, 
 
 ## Details
 
-- [AI Policy](https://github.com/livrasand/gitGost/blob/main/AI-POLICY.md): Rules for generative AI tools and bots in the gitGost project.
+- [AI Policy](https://github.com/livrasand/gitGost/blob/main/docs/AI-POLICY.md): Rules for generative AI tools and bots in the gitGost project.
 - [Security Policy](https://github.com/livrasand/gitGost/blob/main/SECURITY.md): How to report vulnerabilities responsibly.
 - [README](https://github.com/livrasand/gitGost#readme): Human-readable project overview.
 - [Bot list attribution](https://github.com/ai-robots-txt/ai.robots.txt): The named bot list in robots.txt and robots.json was copied from ai.robots.txt (MIT License).

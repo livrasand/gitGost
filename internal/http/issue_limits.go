@@ -2,6 +2,7 @@ package http
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -95,11 +96,11 @@ func reserveIssueSlot(ipKey, repoKey string, now time.Time) (string, bool) {
 
 	switch {
 	case countWithin(ipTimes, now, issueCfg.burstWindow) >= issueCfg.burstLimit:
-		return "rate limit exceeded: max " + fmt.Sprint(issueCfg.burstLimit) + " issue(s) per " + durationText(issueCfg.burstWindow) + " per IP", false
+		return "rate limit exceeded: max " + fmt.Sprint(issueCfg.burstLimit) + " issue(s) per " + durationText(issueCfg.burstWindow) + " per IP" + retryAfterText(ipTimes, now, issueCfg.burstLimit, issueCfg.burstWindow), false
 	case countWithin(ipTimes, now, issueCfg.dailyWindow) >= issueCfg.dailyLimit:
-		return "rate limit exceeded: max " + fmt.Sprint(issueCfg.dailyLimit) + " issues per " + durationText(issueCfg.dailyWindow) + " per IP", false
+		return "rate limit exceeded: max " + fmt.Sprint(issueCfg.dailyLimit) + " issues per " + durationText(issueCfg.dailyWindow) + " per IP" + retryAfterText(ipTimes, now, issueCfg.dailyLimit, issueCfg.dailyWindow), false
 	case countWithin(repoTimes, now, issueCfg.repoWindow) >= issueCfg.repoLimit:
-		return "rate limit exceeded: max " + fmt.Sprint(issueCfg.repoLimit) + " issues per " + durationText(issueCfg.repoWindow) + " per repository", false
+		return "rate limit exceeded: max " + fmt.Sprint(issueCfg.repoLimit) + " issues per " + durationText(issueCfg.repoWindow) + " per repository" + retryAfterText(repoTimes, now, issueCfg.repoLimit, issueCfg.repoWindow), false
 	}
 
 	issueIPStore.Set(ipKey, append(ipTimes, now))
@@ -128,6 +129,25 @@ func removeTime(store *boundedMap[[]time.Time], key string, at time.Time) {
 		}
 	}
 	store.Set(key, times)
+}
+
+func retryAfterText(times []time.Time, now time.Time, max int, window time.Duration) string {
+	valid := append([]time.Time(nil), pruneOlderThan(times, now, window)...)
+	if len(valid) < max {
+		return ""
+	}
+	sort.Slice(valid, func(i, j int) bool { return valid[i].Before(valid[j]) })
+	retryAt := valid[len(valid)-max].Add(window)
+	wait := retryAt.Sub(now)
+	if wait < time.Second {
+		wait = time.Second
+	}
+	minutes := int64((wait + time.Minute - 1) / time.Minute)
+	unit := "minutes"
+	if minutes == 1 {
+		unit = "minute"
+	}
+	return fmt.Sprintf("; retry in %d %s (at %s UTC)", minutes, unit, retryAt.UTC().Format("2006-01-02 15:04"))
 }
 
 // durationText renders a window for error messages, e.g. "10 minutes" or "6 hours".

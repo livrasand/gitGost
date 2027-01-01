@@ -27,7 +27,7 @@ const (
 // repoForgeRegistry holds the forges enabled for public repositories. A forge is
 // enabled only when it is listed in GITGOST_REPO_FORGES and has a service-account
 // token configured. GitLab and Gitea are deliberately absent until their terms are
-// reviewed (LEGAL.md section 11.3).
+// reviewed (docs/LEGAL.md section 11.3).
 var repoForgeRegistry = map[string]repomgmt.Forge{}
 
 var repoCreateStore = newBoundedMap[[]time.Time](10000, time.Hour)

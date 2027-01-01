@@ -21,7 +21,7 @@ gitGost is distributed under the **GNU Affero General Public License v3.0 (AGPL-
 
 You may use, copy, modify, and distribute this software under the terms of the AGPL-3.0. If you operate a modified version of this software as a network service, you must make the complete corresponding source code available.
 
-The full license text is available in the [LICENSE](LICENSE) file.
+The full license text is available in the [LICENSE](../LICENSE) file.
 
 ---
 
@@ -192,7 +192,7 @@ applicable national and international law.
 
 gitGost is designed to not collect, store, or transmit personally identifiable information. No logs of contributor identity, IP addresses, or session data are retained beyond the minimum required to process a request.
 
-For details, see [SECURITY.md](SECURITY.md).
+For details, see [SECURITY.md](../SECURITY.md).
 
 ---
 

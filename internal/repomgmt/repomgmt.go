@@ -1,6 +1,6 @@
 // Package repomgmt creates, edits and deletes public repositories on forges
 // through service accounts operated by gitGost. Only forges whose terms allow
-// this are implemented; see LEGAL.md section 11.3.
+// this are implemented; see docs/LEGAL.md section 11.3.
 package repomgmt
 
 import (
@@ -31,7 +31,7 @@ const MaxDescriptionLength = 350
 
 // AllowedLicenses are the only licenses a public repository may declare. They
 // are free and open source licenses; Creative Commons NC and ND variants are
-// excluded (LEGAL.md section 11.2).
+// excluded (docs/LEGAL.md section 11.2).
 var AllowedLicenses = []string{
 	"MIT", "Apache-2.0", "GPL-3.0", "AGPL-3.0", "LGPL-3.0", "MPL-2.0",
 	"BSD-3-Clause", "BSD-2-Clause", "ISC", "Unlicense", "CC0-1.0",
